@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback, memo } from 'react';
+import React, { useCallback, memo } from 'react';
 import {
   View,
   Text,
@@ -16,13 +16,7 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withSpring,
-  withRepeat,
-  withSequence,
-  withDelay,
-  Easing,
 } from 'react-native-reanimated';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useImageGeneration } from '@fastshot/ai';
 import { Colors } from '@/constants/colors';
 import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
@@ -35,34 +29,21 @@ const TILE_GAP = 10;
 const FULL_W = SCREEN_WIDTH - H_PAD * 2;
 const HALF_W = (FULL_W - TILE_GAP) / 2;
 
-// ─── Cache keys ────────────────────────────────────────────────────────────────
-const CACHE = {
-  hero: 'explore_tile_v1_hero',
-  comparison: 'explore_tile_v1_comparison',
-  sacredMap: 'explore_tile_v1_sacred_map',
-  portal: 'explore_tile_v1_daily_portal',
-  wisdom: (id: string) => `explore_wisdom_v2_${id}`,
+// ─── Static Images ────────────────────────────────────────────────────────
+const EXPLORE_IMAGES = {
+  hero: require('@/assets/images/explore/hero.webp'),
+  comparison: require('@/assets/images/home/comparison.webp'),
+  sacredMap: require('@/assets/images/explore/sacred-map.webp'),
+  portal: require('@/assets/images/explore/divine-portal.webp'),
 };
 
-// ─── AI Prompts ────────────────────────────────────────────────────────────────
-const PROMPTS = {
-  hero: 'Golden waves in a deep navy sea, sacred geometry patterns, ethereal light beams, 8k resolution, cinematic luxury, ancient mystical atmosphere, luminous gold on midnight blue',
-  comparison:
-    'Abstract representation of two spiritual paths merging, golden light ribbons, sacred geometry, navy blue atmosphere, ultra-premium digital art, cinematic lighting, 8k resolution',
-  sacredMap:
-    'Mystical world map, constellations of sacred gold lines on deep navy velvet background, ethereal glowing points, 8k resolution, cinematic lighting, ancient cosmic cartography',
-  portal:
-    'A cosmic portal surrounded by blurred sacred symbols, golden light vortex, deep navy atmosphere, ethereal divine energy, ultra-premium spiritual art, 8k resolution',
-};
-
-// ─── Wisdom-card AI prompts per tradition key ─────────────────────────────────
-const WISDOM_PROMPTS: Record<string, string> = {
-  '1': 'Ethereal golden lotus floating on a tranquil cosmic navy pond, sacred Buddhist meditation aura, luminous petals of gold, miniature spiritual art, 8k cinematic',
-  '2': 'Sacred Islamic geometric arabesque in radiant gold, celestial crescent moon glow, deep navy cosmos, miniature spiritual art, 8k cinematic',
-  '3': 'Cosmic Hindu sacred fire and golden mandala spirals, divine Brahman energy swirls, deep navy void, miniature spiritual art, 8k cinematic',
-  '4': 'Divine golden light rays piercing through a celestial cathedral, sacred beams on navy, miniature spiritual art, 8k cinematic',
-  '5': 'Flowing golden Taoist energy, yin yang cosmic harmony, sacred mountain mist on deep navy sky, miniature spiritual art, 8k cinematic',
-  '6': 'Sacred golden menorah light in a cosmic starfield, divine glow, deep navy firmament, miniature spiritual art, 8k cinematic',
+const WISDOM_IMAGES: Record<string, number> = {
+  '1': require('@/assets/images/home/buddhism.webp'),
+  '2': require('@/assets/images/home/islam.webp'),
+  '3': require('@/assets/images/home/hinduism.webp'),
+  '4': require('@/assets/images/home/christianity.webp'),
+  '5': require('@/assets/images/home/taoism.webp'),
+  '6': require('@/assets/images/home/judaism.webp'),
 };
 
 // ─── Daily facts ───────────────────────────────────────────────────────────────
@@ -111,181 +92,6 @@ const WISDOM_EN = [
   { id: '6', text: 'Hear, O Israel, the Lord our God, the Lord is One.', tradition: 'Judaism' },
 ];
 
-// ─── Golden Snow Shimmer ───────────────────────────────────────────────────────
-const SNOW_DEFS = [
-  { xPct: 0.08, yPct: 0.2, s: 2.5, d: 0, dur: 2400 },
-  { xPct: 0.22, yPct: 0.1, s: 1.8, d: 300, dur: 3100 },
-  { xPct: 0.38, yPct: 0.35, s: 2, d: 600, dur: 2700 },
-  { xPct: 0.55, yPct: 0.08, s: 1.5, d: 180, dur: 3400 },
-  { xPct: 0.70, yPct: 0.28, s: 2.2, d: 450, dur: 2900 },
-  { xPct: 0.85, yPct: 0.15, s: 1.7, d: 780, dur: 2600 },
-  { xPct: 0.15, yPct: 0.55, s: 1.4, d: 920, dur: 3200 },
-  { xPct: 0.48, yPct: 0.60, s: 2.8, d: 240, dur: 2500 },
-  { xPct: 0.75, yPct: 0.50, s: 1.6, d: 660, dur: 3600 },
-  { xPct: 0.30, yPct: 0.72, s: 2, d: 1100, dur: 2800 },
-];
-
-const SnowFlake = memo(({ xAbs, yAbs, size, delay, duration }: { xAbs: number; yAbs: number; size: number; delay: number; duration: number }) => {
-  const op = useSharedValue(0);
-  const ty = useSharedValue(0);
-
-  useEffect(() => {
-    op.value = withDelay(
-      delay,
-      withRepeat(
-        withSequence(
-          withTiming(0, { duration: 0 }),
-          withTiming(0.9, { duration: duration * 0.25, easing: Easing.out(Easing.quad) }),
-          withTiming(0.5, { duration: duration * 0.45 }),
-          withTiming(0, { duration: duration * 0.3, easing: Easing.in(Easing.quad) }),
-        ),
-        -1,
-        false,
-      ),
-    );
-    ty.value = withDelay(
-      delay,
-      withRepeat(
-        withSequence(
-          withTiming(0, { duration: 0 }),
-          withTiming(-50, { duration: duration, easing: Easing.out(Easing.sin) }),
-        ),
-        -1,
-        false,
-      ),
-    );
-  }, [op, ty, delay, duration]);
-
-  const aStyle = useAnimatedStyle(() => ({
-    opacity: op.value,
-    transform: [{ translateY: ty.value }],
-  }));
-
-  return (
-    <Animated.View
-      style={[
-        {
-          position: 'absolute',
-          left: xAbs,
-          top: yAbs,
-          width: size,
-          height: size,
-          borderRadius: size / 2,
-          backgroundColor: Colors.gold,
-          shadowColor: Colors.gold,
-          shadowOffset: { width: 0, height: 0 },
-          shadowOpacity: 1,
-          shadowRadius: 4,
-        },
-        aStyle,
-      ]}
-    />
-  );
-});
-SnowFlake.displayName = 'SnowFlake';
-
-function GoldenSnow({ w, h }: { w: number; h: number }) {
-  const sweepX = useSharedValue(-1);
-
-  useEffect(() => {
-    sweepX.value = withRepeat(
-      withTiming(2, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      false,
-    );
-  }, [sweepX]);
-
-  const sweepStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: sweepX.value * w }],
-  }));
-
-  return (
-    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
-      <LinearGradient
-        colors={['#060F20', '#0A192F', '#0d2240']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {SNOW_DEFS.map((p, i) => (
-        <SnowFlake
-          key={i}
-          xAbs={p.xPct * w}
-          yAbs={p.yPct * h}
-          size={p.s}
-          delay={p.d}
-          duration={p.dur}
-        />
-      ))}
-      <Animated.View
-        style={[{ position: 'absolute', top: 0, bottom: 0, width: 80, left: -80 }, sweepStyle]}
-        pointerEvents="none"
-      >
-        <LinearGradient
-          colors={['transparent', 'rgba(212,175,55,0.10)', 'rgba(212,175,55,0.22)', 'rgba(212,175,55,0.10)', 'transparent']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-      <View style={{ position: 'absolute', bottom: 16, left: 0, right: 0, alignItems: 'center' }}>
-        <Text style={{ fontFamily: 'Montserrat_400Regular', fontSize: 9, color: 'rgba(212,175,55,0.55)', fontStyle: 'italic', letterSpacing: 1.5 }}>
-          Manifesting
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-// ─── Mini shimmer for wisdom cards ──────────────────────────────────────────
-function MiniShimmer({ w, h }: { w: number; h: number }) {
-  const sweepX = useSharedValue(-1);
-
-  useEffect(() => {
-    sweepX.value = withRepeat(
-      withTiming(2, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      false,
-    );
-  }, [sweepX]);
-
-  const sweepStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: sweepX.value * w }],
-  }));
-
-  return (
-    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
-      <LinearGradient
-        colors={['#060F20', '#0A192F', '#0d2240']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      {SNOW_DEFS.slice(0, 4).map((p, i) => (
-        <SnowFlake
-          key={i}
-          xAbs={p.xPct * w}
-          yAbs={p.yPct * h}
-          size={p.s * 0.7}
-          delay={p.d}
-          duration={p.dur}
-        />
-      ))}
-      <Animated.View
-        style={[{ position: 'absolute', top: 0, bottom: 0, width: 40, left: -40 }, sweepStyle]}
-        pointerEvents="none"
-      >
-        <LinearGradient
-          colors={['transparent', 'rgba(212,175,55,0.12)', 'rgba(212,175,55,0.20)', 'rgba(212,175,55,0.12)', 'transparent']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-    </View>
-  );
-}
-
 // ─── Tile press glow + border ──────────────────────────────────────────────────
 function useTilePress() {
   const glow = useSharedValue(0);
@@ -318,86 +124,25 @@ function useTilePress() {
   return { glowStyle, scaleStyle, overlayStyle, onIn, onOut };
 }
 
-// ─── Reusable AI Tile ──────────────────────────────────────────────────────────
-interface AiTileProps {
-  cacheKey: string;
-  prompt: string;
+// ─── Reusable Static Tile ──────────────────────────────────────────────────
+interface StaticTileProps {
+  image: number;
   tileW: number;
   tileH: number;
   onPress: () => void;
   children: React.ReactNode;
   extraStyle?: object;
-  glowStyle?: object;
-  scaleStyle?: object;
-  onIn?: () => void;
-  onOut?: () => void;
-  overlayStyle?: object;
 }
 
-function AiTile({
-  cacheKey,
-  prompt,
+function StaticTile({
+  image,
   tileW,
   tileH,
   onPress,
   children,
   extraStyle,
-  glowStyle,
-  scaleStyle,
-  onIn,
-  onOut,
-  overlayStyle,
-}: AiTileProps) {
-  const [imgUrl, setImgUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const imgOpacity = useSharedValue(0);
-  const triggeredRef = useRef(false);
-  const generateRef = useRef<((p: { prompt: string; width: number; height: number }) => void) | null>(null);
-
-  const { generateImage } = useImageGeneration({
-    onSuccess: async (res) => {
-      const url = res.images?.[0];
-      if (url) {
-        try { await AsyncStorage.setItem(cacheKey, url); } catch { /* ignore */ }
-        setImgUrl(url);
-        imgOpacity.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
-      }
-      setLoading(false);
-    },
-    onError: () => setLoading(false),
-  });
-
-  generateRef.current = generateImage;
-
-  useEffect(() => {
-    triggeredRef.current = false;
-    setImgUrl(null);
-    setLoading(true);
-    imgOpacity.value = 0;
-
-    AsyncStorage.getItem(cacheKey)
-      .then((cached) => {
-        if (cached) {
-          setImgUrl(cached);
-          imgOpacity.value = withTiming(1, { duration: 400 });
-          setLoading(false);
-        } else {
-          if (!triggeredRef.current && generateRef.current) {
-            triggeredRef.current = true;
-            generateRef.current({ prompt, width: 1024, height: 768 });
-          }
-        }
-      })
-      .catch(() => {
-        if (!triggeredRef.current && generateRef.current) {
-          triggeredRef.current = true;
-          generateRef.current({ prompt, width: 1024, height: 768 });
-        }
-      });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheKey]);
-
-  const imgAnimStyle = useAnimatedStyle(() => ({ opacity: imgOpacity.value }));
+}: StaticTileProps) {
+  const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
 
   return (
     <Animated.View
@@ -417,35 +162,18 @@ function AiTile({
         style={{ flex: 1 }}
         accessibilityRole="button"
       >
-        {/* Dark gradient fallback */}
-        <LinearGradient
-          colors={['#060F20', '#0A192F']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Loading shimmer */}
-        {loading && !imgUrl && <GoldenSnow w={tileW} h={tileH} />}
-
-        {/* AI Image */}
-        {imgUrl && (
-          <Animated.View style={[StyleSheet.absoluteFill, imgAnimStyle]}>
-            <Image source={{ uri: imgUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-          </Animated.View>
-        )}
+        {/* Static image background */}
+        <Image source={image} style={{ width: '100%', height: '100%' }} contentFit="cover" />
 
         {/* Gold pressed overlay */}
-        {overlayStyle && (
-          <Animated.View style={[StyleSheet.absoluteFill, tileBase.pressOverlay, overlayStyle]} pointerEvents="none">
-            <LinearGradient
-              colors={[Colors.gold, Colors.amber, 'transparent']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </Animated.View>
-        )}
+        <Animated.View style={[StyleSheet.absoluteFill, tileBase.pressOverlay, overlayStyle]} pointerEvents="none">
+          <LinearGradient
+            colors={[Colors.gold, Colors.amber, 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
 
         {/* Tile content */}
         {children}
@@ -485,20 +213,12 @@ const tileBase = StyleSheet.create({
 
 // ─── Hero Card ─────────────────────────────────────────────────────────────────
 function HeroCard({ factText, isIT }: { factText: string; isIT: boolean }) {
-  const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-
   return (
-    <AiTile
-      cacheKey={CACHE.hero}
-      prompt={PROMPTS.hero}
+    <StaticTile
+      image={EXPLORE_IMAGES.hero}
       tileW={FULL_W}
       tileH={300}
       onPress={() => router.push('/(tabs)/daily')}
-      glowStyle={glowStyle}
-      scaleStyle={scaleStyle}
-      overlayStyle={overlayStyle}
-      onIn={onIn}
-      onOut={onOut}
       extraStyle={{ marginBottom: TILE_GAP }}
     >
       {/* Deep gradient from bottom for legibility */}
@@ -528,7 +248,7 @@ function HeroCard({ factText, isIT }: { factText: string; isIT: boolean }) {
       <View style={heroStyles.topLabel}>
         <Text style={heroStyles.topLabelText}>{'SACRED MAGAZINE'}</Text>
       </View>
-    </AiTile>
+    </StaticTile>
   );
 }
 
@@ -582,22 +302,14 @@ const heroStyles = StyleSheet.create({
   },
 });
 
-// ─── Comparison Tile (pure AI art, no vector icons) ─────────────────────────
+// ─── Comparison Tile ─────────────────────────────────────────────────
 function ComparisonTile({ isIT }: { isIT: boolean }) {
-  const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-
   return (
-    <AiTile
-      cacheKey={CACHE.comparison}
-      prompt={PROMPTS.comparison}
+    <StaticTile
+      image={EXPLORE_IMAGES.comparison}
       tileW={FULL_W}
       tileH={180}
       onPress={() => router.push('/comparison')}
-      glowStyle={glowStyle}
-      scaleStyle={scaleStyle}
-      overlayStyle={overlayStyle}
-      onIn={onIn}
-      onOut={onOut}
       extraStyle={{ marginBottom: TILE_GAP }}
     >
       <LinearGradient
@@ -624,7 +336,7 @@ function ComparisonTile({ isIT }: { isIT: boolean }) {
           </View>
         </View>
       </View>
-    </AiTile>
+    </StaticTile>
   );
 }
 
@@ -675,22 +387,14 @@ const compStyles = StyleSheet.create({
   },
 });
 
-// ─── Sacred Map Tile (pure AI art, no drawn map dots) ───────────────────────
+// ─── Sacred Map Tile ───────────────────────────────────────────────
 function SacredMapTile({ isIT }: { isIT: boolean }) {
-  const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-
   return (
-    <AiTile
-      cacheKey={CACHE.sacredMap}
-      prompt={PROMPTS.sacredMap}
+    <StaticTile
+      image={EXPLORE_IMAGES.sacredMap}
       tileW={HALF_W}
       tileH={200}
       onPress={() => router.push('/comparison')}
-      glowStyle={glowStyle}
-      scaleStyle={scaleStyle}
-      overlayStyle={overlayStyle}
-      onIn={onIn}
-      onOut={onOut}
     >
       <LinearGradient
         colors={['transparent', 'rgba(5,14,31,0.85)']}
@@ -703,7 +407,7 @@ function SacredMapTile({ isIT }: { isIT: boolean }) {
         <Text style={mapStyles.label}>{isIT ? 'LUOGHI SACRI' : 'SACRED MAP'}</Text>
         <Text style={mapStyles.title}>{isIT ? 'Mappa\nSacra' : 'Sacred\nMap'}</Text>
       </View>
-    </AiTile>
+    </StaticTile>
   );
 }
 
@@ -729,22 +433,14 @@ const mapStyles = StyleSheet.create({
   },
 });
 
-// ─── Daily Portal Tile (pure AI art, no drawn ring) ─────────────────────────
+// ─── Daily Portal Tile ─────────────────────────────────────────────
 function PortalTile({ isIT }: { isIT: boolean }) {
-  const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-
   return (
-    <AiTile
-      cacheKey={CACHE.portal}
-      prompt={PROMPTS.portal}
+    <StaticTile
+      image={EXPLORE_IMAGES.portal}
       tileW={HALF_W}
       tileH={200}
       onPress={() => router.push('/(tabs)/daily')}
-      glowStyle={glowStyle}
-      scaleStyle={scaleStyle}
-      overlayStyle={overlayStyle}
-      onIn={onIn}
-      onOut={onOut}
     >
       <LinearGradient
         colors={['transparent', 'rgba(5,14,31,0.88)']}
@@ -754,10 +450,10 @@ function PortalTile({ isIT }: { isIT: boolean }) {
         pointerEvents="none"
       />
       <View style={portalStyles.content}>
-        <Text style={portalStyles.label}>{isIT ? 'RIFLESSIONE AI' : 'AI REFLECTION'}</Text>
+        <Text style={portalStyles.label}>{isIT ? 'SAGGEZZA' : 'WISDOM'}</Text>
         <Text style={portalStyles.title}>{isIT ? 'Portale\nDivino' : 'Divine\nPortal'}</Text>
       </View>
-    </AiTile>
+    </StaticTile>
   );
 }
 
@@ -783,66 +479,14 @@ const portalStyles = StyleSheet.create({
   },
 });
 
-// ─── Micro Wisdom Card (AI-generated miniature backgrounds) ─────────────────
+// ─── Micro Wisdom Card (static backgrounds) ─────────────────────────────
 interface WisdomItem { id: string; text: string; tradition: string }
 
-function MicroWisdomCard({ item }: { item: WisdomItem }) {
-  const [imgUrl, setImgUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const imgOpacity = useSharedValue(0);
-  const triggeredRef = useRef(false);
-  const generateRef = useRef<((p: { prompt: string; width: number; height: number }) => void) | null>(null);
-
+const MicroWisdomCard = memo(function MicroWisdomCard({ item }: { item: WisdomItem }) {
   const glow = useSharedValue(0);
   const scale = useSharedValue(1);
 
-  const cacheKey = CACHE.wisdom(item.id);
-  const prompt = WISDOM_PROMPTS[item.id] || WISDOM_PROMPTS['1'];
-
-  const { generateImage } = useImageGeneration({
-    onSuccess: async (res) => {
-      const url = res.images?.[0];
-      if (url) {
-        try { await AsyncStorage.setItem(cacheKey, url); } catch { /* ignore */ }
-        setImgUrl(url);
-        imgOpacity.value = withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) });
-      }
-      setLoading(false);
-    },
-    onError: () => setLoading(false),
-  });
-
-  generateRef.current = generateImage;
-
-  useEffect(() => {
-    triggeredRef.current = false;
-    setImgUrl(null);
-    setLoading(true);
-    imgOpacity.value = 0;
-
-    AsyncStorage.getItem(cacheKey)
-      .then((cached) => {
-        if (cached) {
-          setImgUrl(cached);
-          imgOpacity.value = withTiming(1, { duration: 400 });
-          setLoading(false);
-        } else {
-          if (!triggeredRef.current && generateRef.current) {
-            triggeredRef.current = true;
-            generateRef.current({ prompt, width: 512, height: 512 });
-          }
-        }
-      })
-      .catch(() => {
-        if (!triggeredRef.current && generateRef.current) {
-          triggeredRef.current = true;
-          generateRef.current({ prompt, width: 512, height: 512 });
-        }
-      });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheKey]);
-
-  const imgAnimStyle = useAnimatedStyle(() => ({ opacity: imgOpacity.value }));
+  const staticImage = WISDOM_IMAGES[item.id] ?? null;
 
   const cardStyle = useAnimatedStyle(() => ({
     borderColor: `rgba(212,175,55,${0.35 + glow.value * 0.65})`,
@@ -867,22 +511,16 @@ function MicroWisdomCard({ item }: { item: WisdomItem }) {
       style={{ marginRight: 12 }}
     >
       <Animated.View style={[wisdomStyles.card, cardStyle]}>
-        {/* Dark gradient fallback */}
-        <LinearGradient
-          colors={['#060F20', '#0A192F']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* Loading shimmer */}
-        {loading && !imgUrl && <MiniShimmer w={WISDOM_CARD_W} h={210} />}
-
-        {/* AI-generated miniature background */}
-        {imgUrl && (
-          <Animated.View style={[StyleSheet.absoluteFill, imgAnimStyle]}>
-            <Image source={{ uri: imgUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
-          </Animated.View>
+        {/* Static image background */}
+        {staticImage ? (
+          <Image source={staticImage} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+        ) : (
+          <LinearGradient
+            colors={['#060F20', '#0A192F']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
         )}
 
         {/* Dark overlay for text legibility */}
@@ -894,7 +532,7 @@ function MicroWisdomCard({ item }: { item: WisdomItem }) {
           pointerEvents="none"
         />
 
-        {/* Content over AI art */}
+        {/* Content over image */}
         <View style={wisdomStyles.contentArea}>
           <Text style={wisdomStyles.text} numberOfLines={4}>{item.text}</Text>
           <View style={wisdomStyles.tradRow}>
@@ -920,7 +558,7 @@ function MicroWisdomCard({ item }: { item: WisdomItem }) {
       </Animated.View>
     </TouchableOpacity>
   );
-}
+});
 
 const WISDOM_CARD_W = 160;
 

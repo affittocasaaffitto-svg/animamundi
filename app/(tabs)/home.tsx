@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback, useRef, useState, memo } from 'react';
+import React, { useEffect, useCallback, memo } from 'react';
 import {
   View,
   Text,
@@ -22,8 +22,6 @@ import Animated, {
   Easing,
   FadeInDown,
 } from 'react-native-reanimated';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useImageGeneration } from '@fastshot/ai';
 import { Colors } from '@/constants/colors';
 import { translations } from '@/constants/i18n';
 import { RELIGION_NAMES_IT, RELIGION_NAMES_EN } from '@/constants/religions';
@@ -63,19 +61,6 @@ const HOME_IMAGES = {
   } as Record<ReligionId, number>,
 };
 
-// ─── Personalized AI portal prompts ─────────────────────────────────────────
-const PORTAL_PROMPTS: Record<string, string> = {
-  christianity: 'Ethereal golden light streaming through sacred gothic cathedral rose window, deep navy cosmic void, divine spiritual energy, cinematic 8k',
-  islam: 'Sacred golden crescent moon over celestial mosque dome with intricate arabesque, deep navy cosmic void, divine spiritual energy, cinematic 8k',
-  buddhism: 'Golden Buddha emanating divine light in cosmic lotus meditation, deep navy void with sacred geometry, spiritual energy, cinematic 8k',
-  hinduism: 'Sacred golden Om symbol floating in cosmic mandala of light, deep navy void, divine Hindu spiritual energy, cinematic 8k',
-  judaism: 'Golden Star of David radiating divine light, sacred Hebrew letters floating, deep navy cosmic void, spiritual energy, cinematic 8k',
-  sikhism: 'Sacred golden Khanda symbol radiating divine light, deep navy cosmic void, Sikh spiritual energy, cinematic 8k',
-  taoism: 'Luminous golden Yin Yang symbol floating in cosmic harmony, deep navy void, Taoist spiritual energy, cinematic 8k',
-  shintoism: 'Sacred golden Shinto gateway to divine realm, cherry blossoms in cosmic wind, deep navy void, spiritual energy, cinematic 8k',
-  zoroastrianism: 'Eternal golden sacred fire ascending into cosmic Faravahar wings, deep navy void, Zoroastrian spiritual energy, cinematic 8k',
-  animism: 'Golden nature spirits swirling around ancient world tree of life, deep navy cosmic void, primal spiritual energy, cinematic 8k',
-};
 
 // ─── Fact Data ──────────────────────────────────────────────────────────────
 interface FactItem {
@@ -200,32 +185,25 @@ function QuizPortal({
   isIT,
   quizCompleted,
   topMatch,
-  personalizedImgUrl,
+  personalizedImage,
 }: {
   isIT: boolean;
   quizCompleted: boolean;
   topMatch: ReligionId | null;
-  personalizedImgUrl: string | null;
+  personalizedImage: number | null;
 }) {
   const kenBurns = useKenBurns();
   const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-  const personalizedOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    if (personalizedImgUrl) {
-      personalizedOpacity.value = withTiming(1, { duration: 800, easing: Easing.out(Easing.cubic) });
-    }
-  }, [personalizedImgUrl, personalizedOpacity]);
-
-  const personalizedStyle = useAnimatedStyle(() => ({
-    opacity: personalizedOpacity.value,
-  }));
 
   const topMatchName = topMatch
     ? isIT
       ? RELIGION_NAMES_IT[topMatch]
       : RELIGION_NAMES_EN[topMatch]
     : null;
+
+  const handlePress = useCallback(() => {
+    router.push('/quiz');
+  }, []);
 
   return (
     <Animated.View
@@ -238,41 +216,21 @@ function QuizPortal({
       ]}
     >
       <TouchableOpacity
-        onPress={() => {
-          try {
-            if (quizCompleted && topMatch) {
-              router.push(`/religion/${topMatch}`);
-            } else {
-              router.push('/quiz');
-            }
-          } catch {
-            // Fallback: use navigate if push fails
-            router.navigate('/quiz');
-          }
-        }}
+        onPress={handlePress}
         onPressIn={onIn}
         onPressOut={onOut}
-        activeOpacity={1}
+        activeOpacity={0.9}
         style={styles.portalTouch}
       >
         {/* Ken Burns animated background */}
         <View style={styles.portalImageWrap}>
           <Animated.View style={[StyleSheet.absoluteFill, kenBurns]}>
             <Image
-              source={HOME_IMAGES.quizPortal}
+              source={personalizedImage ?? HOME_IMAGES.quizPortal}
               style={styles.fillImage}
               contentFit="cover"
             />
           </Animated.View>
-          {personalizedImgUrl && (
-            <Animated.View style={[StyleSheet.absoluteFill, kenBurns, personalizedStyle]}>
-              <Image
-                source={{ uri: personalizedImgUrl }}
-                style={styles.fillImage}
-                contentFit="cover"
-              />
-            </Animated.View>
-          )}
         </View>
 
         {/* Overlay gradient */}
@@ -322,8 +280,8 @@ function QuizPortal({
                   <Text style={styles.portalBtnText}>
                     {quizCompleted
                       ? isIT
-                        ? 'Esplora'
-                        : 'Explore'
+                        ? 'Rifai il Quiz'
+                        : 'Retake Quiz'
                       : isIT
                         ? 'Prendi il Quiz'
                         : 'Take the Quiz'}
@@ -664,52 +622,9 @@ export default function HomeScreen() {
   const { quizCompleted, topMatch, addBookmark, isBookmarked } = useApp();
   const t = translations[language];
 
-  // ── Personalized AI portal image via @fastshot/ai ──
-  const [personalizedImg, setPersonalizedImg] = useState<string | null>(null);
-  const generateTriggered = useRef(false);
-  const generateRef = useRef<
-    ((p: { prompt: string; width: number; height: number }) => void) | null
-  >(null);
-
-  const { generateImage } = useImageGeneration({
-    onSuccess: async (res) => {
-      const url = res.images?.[0];
-      if (url && topMatch) {
-        try {
-          await AsyncStorage.setItem(`home_portal_v2_${topMatch}`, url);
-        } catch {
-          /* ignore */
-        }
-        setPersonalizedImg(url);
-      }
-    },
-    onError: () => {
-      /* fallback to local image */
-    },
-  });
-
-  generateRef.current = generateImage;
-
-  useEffect(() => {
-    generateTriggered.current = false;
-    if (!topMatch) return;
-
-    AsyncStorage.getItem(`home_portal_v2_${topMatch}`)
-      .then((cached) => {
-        if (cached) {
-          setPersonalizedImg(cached);
-        } else if (!generateTriggered.current && generateRef.current) {
-          generateTriggered.current = true;
-          const prompt =
-            PORTAL_PROMPTS[topMatch] ||
-            'Ethereal golden spiritual portal, deep navy blue cosmic atmosphere, divine light, sacred geometry, 8k cinematic';
-          generateRef.current({ prompt, width: 1024, height: 768 });
-        }
-      })
-      .catch(() => {
-        /* ignore */
-      });
-  }, [topMatch]);
+  // ── Static personalized portal image ──
+  const personalizedImage =
+    quizCompleted && topMatch ? HOME_IMAGES.religions[topMatch] : null;
 
   const handleFactBookmark = useCallback(
     (fact: FactItem) => {
@@ -734,7 +649,7 @@ export default function HomeScreen() {
           isIT={isIT}
           quizCompleted={quizCompleted}
           topMatch={topMatch}
-          personalizedImgUrl={personalizedImg}
+          personalizedImage={personalizedImage}
         />
 
         {/* ── Lo Sapevi? ── */}
