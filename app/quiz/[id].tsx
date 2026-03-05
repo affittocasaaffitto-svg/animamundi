@@ -329,21 +329,14 @@ export default function QuizQuestionScreen() {
 
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
-  const navigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isMountedRef = useRef(true);
+  // Synchronous ref lock — not affected by focus/blur events, prevents double-tap
+  const isNavigatingRef = useRef(false);
 
-  // Reset navigation lock when screen regains focus (fixes stuck state on back navigation)
+  // Reset navigation lock when screen regains focus (e.g. back navigation)
   useFocusEffect(
     useCallback(() => {
-      isMountedRef.current = true;
+      isNavigatingRef.current = false;
       setIsNavigating(false);
-      return () => {
-        isMountedRef.current = false;
-        if (navigationTimeoutRef.current) {
-          clearTimeout(navigationTimeoutRef.current);
-          navigationTimeoutRef.current = null;
-        }
-      };
     }, [])
   );
 
@@ -354,14 +347,9 @@ export default function QuizQuestionScreen() {
   useEffect(() => {
     if (currentQuestionId < 0) return;
 
+    isNavigatingRef.current = false;
     setSelectedOption(null);
     setIsNavigating(false);
-
-    // Clear any pending navigation timeout from previous question
-    if (navigationTimeoutRef.current) {
-      clearTimeout(navigationTimeoutRef.current);
-      navigationTimeoutRef.current = null;
-    }
 
     contentOpacity.value = 0;
     contentTranslateY.value = 30;
@@ -395,7 +383,9 @@ export default function QuizQuestionScreen() {
 
   const handleOptionSelect = useCallback(
     async (optionIndex: number) => {
-      if (isNavigating || !currentQuestion) return;
+      // Use ref for synchronous lock — prevents double-tap and is not cleared by focus events
+      if (isNavigatingRef.current || !currentQuestion) return;
+      isNavigatingRef.current = true;
       setSelectedOption(optionIndex);
       setIsNavigating(true);
 
@@ -409,37 +399,27 @@ export default function QuizQuestionScreen() {
         ];
         await AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers));
 
-        navigationTimeoutRef.current = setTimeout(() => {
-          if (!isMountedRef.current) return;
-          try {
-            if (questionNumber >= TOTAL_QUESTIONS) {
-              setQuizResults(updatedAnswers);
-              AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
-              router.replace('/quiz/results');
-            } else {
-              router.replace(`/quiz/${questionNumber + 1}` as never);
-            }
-          } catch {
-            if (isMountedRef.current) {
-              setIsNavigating(false);
-            }
+        // Brief visual-feedback delay, then navigate unconditionally
+        setTimeout(() => {
+          if (questionNumber >= TOTAL_QUESTIONS) {
+            setQuizResults(updatedAnswers);
+            AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+            router.replace('/quiz/results');
+          } else {
+            router.replace(`/quiz/${questionNumber + 1}` as never);
           }
         }, 420);
       } catch {
-        if (isMountedRef.current) {
-          setIsNavigating(false);
-        }
+        // Storage error — unlock so the user can try again
+        isNavigatingRef.current = false;
+        setIsNavigating(false);
       }
     },
-    [currentQuestionId, currentQuestion, isNavigating, questionNumber, setQuizResults]
+    [currentQuestionId, currentQuestion, questionNumber, setQuizResults]
   );
 
   function handleBack() {
-    // Clear any pending navigation
-    if (navigationTimeoutRef.current) {
-      clearTimeout(navigationTimeoutRef.current);
-      navigationTimeoutRef.current = null;
-    }
+    isNavigatingRef.current = false;
     setIsNavigating(false);
 
     if (questionNumber <= 1) {
