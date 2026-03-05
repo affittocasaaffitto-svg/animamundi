@@ -2,18 +2,29 @@ import React, { useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
-import {
-  BannerAd,
-  BannerAdSize,
-} from 'react-native-google-mobile-ads';
 import { AD_UNIT_IDS } from '@/constants/ads';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // AdBanner — Sacred Magazine–styled adaptive banner
 //
 // Wraps Google's BannerAd in a glassmorphism container with a thin gold border
-// and subtle gradient accents. Renders nothing when the ad fails to load.
+// and subtle gradient accents. Renders nothing when the ad fails to load or
+// when the native Google Mobile Ads module is unavailable (Expo Go, web, etc.).
 // ═══════════════════════════════════════════════════════════════════════════════
+
+// ── Safe module import ──────────────────────────────────────────────────────
+let BannerAd: any = null;
+let BannerAdSize: any = null;
+let _adsAvailable = false;
+
+try {
+  const ads = require('react-native-google-mobile-ads');
+  BannerAd = ads.BannerAd;
+  BannerAdSize = ads.BannerAdSize;
+  _adsAvailable = !!(BannerAd && BannerAdSize);
+} catch {
+  // Native ads module unavailable — component will render nothing
+}
 
 interface AdBannerProps {
   /** Extra margin-top applied to the wrapper (default 20) */
@@ -32,8 +43,8 @@ export default function AdBanner({
   const [hasAd, setHasAd] = useState(false);
   const [adFailed, setAdFailed] = useState(false);
 
-  // If the ad failed to load, render nothing — invisible to the user
-  if (adFailed) return null;
+  // If the native module is missing or the ad failed, render nothing
+  if (!_adsAvailable || adFailed) return null;
 
   return (
     <View
