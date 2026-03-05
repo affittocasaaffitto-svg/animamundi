@@ -330,26 +330,75 @@ export default function QuizQuestionScreen() {
   const [questionIndex, setQuestionIndex] = useState(startIndex);
   const questionNumber = questionIndex + 1;
   const currentQuestion = quizQuestions[questionIndex];
-  const currentQuestionId = currentQuestion?.id ?? -1;
 
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  // Synchronous ref lock prevents double-tap; state drives UI disabled prop
-  const lockRef = useRef(false);
   const [optionsDisabled, setOptionsDisabled] = useState(false);
+  // Synchronous ref lock prevents double-tap even before React re-renders
+  const lockedRef = useRef(false);
+
+  // All collected answers for this quiz session (local ref — no async deps)
+  const answersRef = useRef<QuizAnswer[]>([]);
+
+  // Timer refs for deterministic cleanup
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const clearAllTimers = useCallback(() => {
+    timersRef.current.forEach((t) => clearTimeout(t));
+    timersRef.current = [];
+  }, []);
+
+  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
+    const t = setTimeout(fn, ms);
+    timersRef.current.push(t);
+    return t;
+  }, []);
 
   // ── Animations ────────────────────────────────────────────────────────────
   const contentOpacity = useSharedValue(0);
   const contentTranslateY = useSharedValue(30);
   const iconScale = useSharedValue(0.92);
 
-  // Reset + animate in whenever questionIndex changes
+  // ── Load saved progress on mount ──────────────────────────────────────────
   useEffect(() => {
-    if (currentQuestionId < 0) return;
+    AsyncStorage.getItem(QUIZ_PROGRESS_KEY)
+      .then((stored) => {
+        if (stored) {
+          try {
+            const parsed: QuizAnswer[] = JSON.parse(stored);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              answersRef.current = parsed;
+              // Pre-select saved answer for the starting question if it exists
+              const existing = parsed.find(
+                (a) => a.questionId === quizQuestions[startIndex]?.id
+              );
+              if (existing && !lockedRef.current) {
+                setSelectedOption(existing.optionIndex);
+              }
+            }
+          } catch {
+            /* ignore parse errors */
+          }
+        }
+      })
+      .catch(() => {});
 
-    // Reset locks and selection for the new question
-    lockRef.current = false;
+    // Cleanup all timers on unmount
+    return clearAllTimers;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Reset + animate in whenever questionIndex changes ─────────────────────
+  useEffect(() => {
+    const question = quizQuestions[questionIndex];
+    if (!question) return;
+
+    // Reset locks and interaction state for the new question
+    lockedRef.current = false;
     setOptionsDisabled(false);
-    setSelectedOption(null);
+
+    // Check if we have a saved answer for this question (e.g. going back)
+    const savedAnswer = answersRef.current.find((a) => a.questionId === question.id);
+    setSelectedOption(savedAnswer ? savedAnswer.optionIndex : null);
 
     // Scroll to top for the new question
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -359,23 +408,16 @@ export default function QuizQuestionScreen() {
     contentTranslateY.value = 30;
     iconScale.value = 0.92;
 
-    contentOpacity.value = withTiming(1, { duration: 450, easing: Easing.out(Easing.cubic) });
-    contentTranslateY.value = withTiming(0, { duration: 450, easing: Easing.out(Easing.cubic) });
+    contentOpacity.value = withTiming(1, {
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+    });
+    contentTranslateY.value = withTiming(0, {
+      duration: 450,
+      easing: Easing.out(Easing.cubic),
+    });
     iconScale.value = withSpring(1, { damping: 14, stiffness: 160 });
-
-    // Load any previously saved answer for this question
-    AsyncStorage.getItem(QUIZ_PROGRESS_KEY)
-      .then((stored) => {
-        if (stored) {
-          const parsed: QuizAnswer[] = JSON.parse(stored);
-          const existing = parsed.find((a) => a.questionId === currentQuestionId);
-          if (existing) {
-            setSelectedOption(existing.optionIndex);
-          }
-        }
-      })
-      .catch(() => {});
-  }, [questionIndex, currentQuestionId, contentOpacity, contentTranslateY, iconScale]);
+  }, [questionIndex, contentOpacity, contentTranslateY, iconScale]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: contentOpacity.value,
@@ -386,37 +428,46 @@ export default function QuizQuestionScreen() {
     transform: [{ scale: iconScale.value }],
   }));
 
-  // ── Option Selection Handler ──────────────────────────────────────────────
+  // ── Option Selection Handler (SYNCHRONOUS — no async/await) ───────────────
   const handleOptionSelect = useCallback(
-    async (optionIndex: number) => {
+    (optionIndex: number) => {
       // Synchronous double-tap guard
-      if (lockRef.current || !currentQuestion) return;
-      lockRef.current = true;
+      if (lockedRef.current || !currentQuestion) return;
+      lockedRef.current = true;
       setOptionsDisabled(true);
       setSelectedOption(optionIndex);
 
-      try {
-        // Persist the answer
-        const stored = await AsyncStorage.getItem(QUIZ_PROGRESS_KEY);
-        const existingAnswers: QuizAnswer[] = stored ? JSON.parse(stored) : [];
-        const filtered = existingAnswers.filter((a) => a.questionId !== currentQuestionId);
-        const updatedAnswers: QuizAnswer[] = [
-          ...filtered,
-          { questionId: currentQuestionId, optionIndex },
-        ];
-        await AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers));
+      // Record the answer locally (no async dependency)
+      const qId = currentQuestion.id;
+      const filtered = answersRef.current.filter((a) => a.questionId !== qId);
+      const updatedAnswers: QuizAnswer[] = [
+        ...filtered,
+        { questionId: qId, optionIndex },
+      ];
+      answersRef.current = updatedAnswers;
 
-        // Visual feedback pause — gold glow shows on the selected card
-        await new Promise<void>((resolve) => setTimeout(resolve, 420));
+      // Fire-and-forget: persist progress to AsyncStorage (non-blocking)
+      AsyncStorage.setItem(
+        QUIZ_PROGRESS_KEY,
+        JSON.stringify(updatedAnswers)
+      ).catch(() => {});
 
-        if (questionNumber >= TOTAL_QUESTIONS) {
+      // Capture current question number for the timer closure
+      const capturedQNum = questionNumber;
+
+      // Clear any stale timers before scheduling new ones
+      clearAllTimers();
+
+      // Visual feedback pause (gold glow shows on selected card), then advance
+      scheduleTimer(() => {
+        if (capturedQNum >= TOTAL_QUESTIONS) {
           // ── Quiz complete ──
-          // Save results to context (state + AsyncStorage)
+          // Save results to context (synchronous state update)
           setQuizResults(updatedAnswers);
-          // Clean up progress key
-          await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+          // Clean up progress key (fire-and-forget)
+          AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
           // Small delay to let React commit the context state update
-          setTimeout(() => {
+          scheduleTimer(() => {
             router.replace('/quiz/results');
           }, 80);
         } else {
@@ -432,29 +483,33 @@ export default function QuizQuestionScreen() {
           });
 
           // After fade-out completes, update state → useEffect handles the rest
-          setTimeout(() => {
+          scheduleTimer(() => {
             setQuestionIndex((prev) => prev + 1);
           }, 220);
         }
-      } catch {
-        // Storage error — unlock so the user can retry
-        lockRef.current = false;
-        setOptionsDisabled(false);
-      }
+      }, 420);
     },
-    [currentQuestionId, currentQuestion, questionNumber, setQuizResults, contentOpacity, contentTranslateY]
+    [
+      currentQuestion,
+      questionNumber,
+      setQuizResults,
+      contentOpacity,
+      contentTranslateY,
+      clearAllTimers,
+      scheduleTimer,
+    ]
   );
 
   // ── Back Navigation ───────────────────────────────────────────────────────
   const handleBack = useCallback(() => {
-    if (lockRef.current) return;
+    if (lockedRef.current) return;
 
     if (questionIndex <= 0) {
       router.replace('/quiz');
       return;
     }
 
-    lockRef.current = true;
+    lockedRef.current = true;
     setOptionsDisabled(true);
 
     // Fade out with reverse direction (slide down)
@@ -467,11 +522,18 @@ export default function QuizQuestionScreen() {
       easing: Easing.in(Easing.cubic),
     });
 
-    setTimeout(() => {
+    clearAllTimers();
+    scheduleTimer(() => {
       setQuestionIndex((prev) => prev - 1);
-      // useEffect resets lockRef and optionsDisabled
+      // useEffect on questionIndex resets lockedRef, optionsDisabled, selectedOption
     }, 200);
-  }, [questionIndex, contentOpacity, contentTranslateY]);
+  }, [
+    questionIndex,
+    contentOpacity,
+    contentTranslateY,
+    clearAllTimers,
+    scheduleTimer,
+  ]);
 
   // ── Invalid question guard ────────────────────────────────────────────────
   if (!currentQuestion) {

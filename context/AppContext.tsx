@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QuizAnswer, ReligionAffinity, Bookmark, ReligionId } from '@/types';
-import { calculateAffinities } from '@/constants/quiz';
+import { calculateAffinities, TOTAL_QUESTIONS } from '@/constants/quiz';
 
 const QUIZ_ANSWERS_KEY = 'anima_quiz_answers';
 const BOOKMARKS_KEY = 'anima_bookmarks';
@@ -113,9 +113,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setQuizAnswers([]);
     setAffinities([]);
     AsyncStorage.removeItem(QUIZ_ANSWERS_KEY).catch(() => {});
+    // Also clean up any lingering progress key from incomplete sessions
+    AsyncStorage.removeItem('anima_quiz_progress').catch(() => {});
   }, []);
 
-  const quizCompleted = quizAnswers.length === 20;
+  const quizCompleted = quizAnswers.length >= TOTAL_QUESTIONS;
   const topMatch: ReligionId | null =
     affinities.length > 0 ? affinities[0].religionId : null;
 
