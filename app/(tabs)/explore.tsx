@@ -7,7 +7,6 @@ import {
   FlatList,
   StyleSheet,
   TextInput,
-  Dimensions,
 } from 'react-native';
 import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,10 +23,8 @@ import { useLanguage } from '@/context/LanguageContext';
 import Header from '@/components/Header';
 import GlassCard from '@/components/GlassCard';
 import SacredBackground from '@/components/SacredBackground';
+import ReligionGalleryCard from '@/components/ReligionGalleryCard';
 import type { ReligionId } from '@/types';
-
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - 48) / 2;
 
 type TabId = 'religions' | 'sacred_sites' | 'compare';
 
@@ -60,49 +57,6 @@ function buildSacredSitesList(): SacredSiteItem[] {
 
 const ALL_SACRED_SITES = buildSacredSitesList();
 
-function ReligionGridCard({
-  religionId,
-  isIT,
-  onPress,
-}: {
-  religionId: ReligionId;
-  isIT: boolean;
-  onPress: () => void;
-}) {
-  const religion = religions[religionId];
-  const color = RELIGION_COLORS[religionId];
-  const name = isIT ? RELIGION_NAMES_IT[religionId] : RELIGION_NAMES_EN[religionId];
-  const desc = isIT ? religion.shortDescIT : religion.shortDescEN;
-
-  return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[styles.gridCard, { width: CARD_WIDTH }]}
-      activeOpacity={0.8}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-    >
-      <LinearGradient
-        colors={[religion.gradientColors[0] + 'F0', religion.gradientColors[1] + 'CC']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.gridCardGradient}
-      >
-        <View style={[styles.gridCardBorder, { borderColor: color + '40' }]}>
-          <Text style={styles.gridEmoji}>{religion.emoji}</Text>
-          <Text style={styles.gridSymbol}>{religion.symbol}</Text>
-          <Text style={styles.gridName} numberOfLines={1}>
-            {name}
-          </Text>
-          <Text style={styles.gridDesc} numberOfLines={3}>
-            {desc}
-          </Text>
-          <View style={[styles.gridColorBar, { backgroundColor: color }]} />
-        </View>
-      </LinearGradient>
-    </TouchableOpacity>
-  );
-}
 
 function SacredSiteRow({
   site,
@@ -244,7 +198,7 @@ export default function ExploreScreen() {
           columnWrapperStyle={styles.gridRow}
           showsVerticalScrollIndicator={false}
           renderItem={({ item }) => (
-            <ReligionGridCard
+            <ReligionGalleryCard
               religionId={item}
               isIT={isIT}
               onPress={() => router.push(`/religion/${item}`)}
@@ -427,54 +381,6 @@ const styles = StyleSheet.create({
   gridRow: {
     justifyContent: 'space-between',
     marginBottom: 12,
-  },
-  gridCard: {
-    borderRadius: 16,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  gridCardGradient: {
-    minHeight: 180,
-  },
-  gridCardBorder: {
-    flex: 1,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1,
-    minHeight: 180,
-    position: 'relative',
-  },
-  gridEmoji: {
-    fontSize: 30,
-    marginBottom: 4,
-  },
-  gridSymbol: {
-    fontSize: 16,
-    marginBottom: 6,
-    opacity: 0.6,
-  },
-  gridName: {
-    fontFamily: 'PlayfairDisplay_700Bold',
-    fontSize: 14,
-    color: Colors.textPrimary,
-    marginBottom: 6,
-  },
-  gridDesc: {
-    fontFamily: 'Montserrat_400Regular',
-    fontSize: 11,
-    color: Colors.textSecondary,
-    lineHeight: 16,
-    flex: 1,
-  },
-  gridColorBar: {
-    height: 3,
-    borderRadius: 2,
-    marginTop: 8,
-    opacity: 0.8,
   },
   sitesContainer: {
     paddingHorizontal: 16,

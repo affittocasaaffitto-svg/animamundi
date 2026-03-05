@@ -202,12 +202,12 @@ interface OptionCardProps {
 function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardProps) {
   const scale = useSharedValue(1);
   const glowOpacity = useSharedValue(selected ? 1 : 0);
-  const borderWidth = useSharedValue(selected ? 1.5 : 1);
+  const borderGlow = useSharedValue(selected ? 1 : 0);
 
   useEffect(() => {
-    glowOpacity.value = withTiming(selected ? 1 : 0, { duration: 250 });
-    borderWidth.value = withTiming(selected ? 1.5 : 1, { duration: 150 });
-  }, [selected, glowOpacity, borderWidth]);
+    glowOpacity.value = withTiming(selected ? 1 : 0, { duration: 280 });
+    borderGlow.value = withTiming(selected ? 1 : 0, { duration: 200 });
+  }, [selected, glowOpacity, borderGlow]);
 
   const handlePress = useCallback(() => {
     if (disabled) return;
@@ -218,72 +218,100 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
     onPress();
   }, [disabled, onPress, scale]);
 
-  const cardStyle = useAnimatedStyle(() => ({
+  // Outer wrapper carries the gold shadow glow (no overflow hidden)
+  const shadowStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
-    borderColor: selected ? Colors.gold : 'rgba(212,175,55,0.25)',
-    borderWidth: borderWidth.value,
+    shadowOpacity: borderGlow.value * 0.7,
+    shadowRadius: 6 + borderGlow.value * 18,
+  }));
+
+  // Inner card carries the border color
+  const borderStyle = useAnimatedStyle(() => ({
+    borderColor: `rgba(212,175,55,${0.25 + borderGlow.value * 0.75})`,
+    borderWidth: 1 + borderGlow.value * 0.5,
   }));
 
   const glowStyle = useAnimatedStyle(() => ({
     opacity: glowOpacity.value,
   }));
 
+  const shimmerStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value * 0.55,
+  }));
+
   return (
-    <Animated.View style={[styles.optionCardWrapper, cardStyle]}>
-      {/* Glassmorphism base */}
-      <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+    <Animated.View style={[styles.optionShadowWrapper, shadowStyle]}>
+      <Animated.View style={[styles.optionCardWrapper, borderStyle]}>
+        {/* Glassmorphism base */}
+        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
 
-      {/* Base tint */}
-      <View style={styles.optionGlassBase} />
+        {/* Base tint */}
+        <View style={styles.optionGlassBase} />
 
-      {/* Gold selection glow */}
-      <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
-        <LinearGradient
-          colors={['rgba(212,175,55,0.20)', 'rgba(212,175,55,0.06)', 'transparent']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
+        {/* Vibrant gold selection glow — rich gradient when selected */}
+        <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+          <LinearGradient
+            colors={[
+              'rgba(212,175,55,0.48)',
+              'rgba(212,175,55,0.22)',
+              'rgba(255,183,0,0.10)',
+              'rgba(212,175,55,0.04)',
+            ]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
 
-      {/* Left gold accent bar (selected) */}
-      {selected && <View style={styles.selectedAccentBar} />}
+        {/* Diagonal shimmer sweep for extra luxury */}
+        <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]}>
+          <LinearGradient
+            colors={['transparent', 'rgba(255,220,80,0.20)', 'transparent']}
+            start={{ x: 0, y: 1 }}
+            end={{ x: 1, y: 0 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
 
-      <TouchableOpacity
-        onPress={handlePress}
-        disabled={disabled}
-        activeOpacity={0.85}
-        style={styles.optionCardInner}
-        accessibilityRole="button"
-      >
-        <View style={[styles.letterBadge, selected && styles.letterBadgeSelected]}>
-          {selected ? (
-            <LinearGradient
-              colors={[Colors.gold, Colors.amber]}
-              style={StyleSheet.absoluteFill}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-            />
-          ) : null}
-          <Text style={[styles.letterText, selected && styles.letterTextSelected]}>
-            {selected ? '✓' : letter}
-          </Text>
-        </View>
-        <Text
-          style={[styles.optionText, selected && styles.optionTextSelected]}
-          numberOfLines={3}
+        {/* Left gold accent bar (selected) */}
+        {selected && <View style={styles.selectedAccentBar} />}
+
+        <TouchableOpacity
+          onPress={handlePress}
+          disabled={disabled}
+          activeOpacity={0.85}
+          style={styles.optionCardInner}
+          accessibilityRole="button"
         >
-          {text}
-        </Text>
-        {selected && (
-          <View style={styles.selectedDot}>
-            <LinearGradient
-              colors={[Colors.gold, Colors.amber]}
-              style={StyleSheet.absoluteFill}
-            />
+          <View style={[styles.letterBadge, selected && styles.letterBadgeSelected]}>
+            {selected ? (
+              <LinearGradient
+                colors={[Colors.gold, Colors.amber]}
+                style={StyleSheet.absoluteFill}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+              />
+            ) : null}
+            <Text style={[styles.letterText, selected && styles.letterTextSelected]}>
+              {selected ? '✓' : letter}
+            </Text>
           </View>
-        )}
-      </TouchableOpacity>
+          <Text
+            style={[styles.optionText, selected && styles.optionTextSelected]}
+            numberOfLines={3}
+          >
+            {text}
+          </Text>
+          {selected && (
+            <View style={styles.selectedDot}>
+              <LinearGradient
+                colors={[Colors.gold, Colors.amber]}
+                style={StyleSheet.absoluteFill}
+              />
+            </View>
+          )}
+        </TouchableOpacity>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -509,6 +537,7 @@ export default function QuizQuestionScreen() {
               questionId={currentQuestion.id}
               prompt={QUIZ_IMAGE_PROMPTS[currentQuestion.id] ?? `Spiritual mystical scene for question ${currentQuestion.id}, navy blue and gold, ${currentQuestion.textEN}`}
               fallbackEmoji={currentQuestion.iconEmoji}
+              isAnswered={selectedOption !== null}
             />
           </Animated.View>
 
@@ -709,6 +738,14 @@ const styles = StyleSheet.create({
   optionsContainer: {
     width: '100%',
     gap: 11,
+  },
+  optionShadowWrapper: {
+    borderRadius: 30,
+    shadowColor: Colors.gold,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0,
+    shadowRadius: 6,
+    elevation: 0,
   },
   optionCardWrapper: {
     borderRadius: 30,

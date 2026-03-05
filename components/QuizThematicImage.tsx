@@ -167,9 +167,15 @@ interface QuizThematicImageProps {
   questionId: number;
   prompt: string;
   fallbackEmoji?: string;
+  isAnswered?: boolean;
 }
 
-function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizThematicImageProps) {
+function QuizThematicImage({
+  questionId,
+  prompt,
+  fallbackEmoji = '✨',
+  isAnswered = false,
+}: QuizThematicImageProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [isCheckingCache, setIsCheckingCache] = useState(true);
   const [hasFailed, setHasFailed] = useState(false);
@@ -178,6 +184,10 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
   const hasTriggeredRef = useRef(false);
 
   const imageOpacity = useSharedValue(0);
+  // Parallax zoom: start at 1, zoom to 1.09 when answered
+  const imageScale = useSharedValue(1);
+  // Corner dots pulse when answered
+  const cornerPulse = useSharedValue(0.7);
 
   const { generateImage, isLoading: isGenerating } = useImageGeneration({
     onSuccess: async (response) => {
@@ -209,6 +219,8 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
     setHasFailed(false);
     setIsCheckingCache(true);
     imageOpacity.value = 0;
+    imageScale.value = 1;
+    cornerPulse.value = 0.7;
 
     const cacheKey = `${QUIZ_IMAGE_CACHE_PREFIX}${questionId}`;
 
@@ -244,8 +256,37 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionId, prompt]);
 
+  // ── Parallax zoom effect when answer selected ──────────────────────────────
+  useEffect(() => {
+    if (isAnswered) {
+      // Zoom in for parallax effect
+      imageScale.value = withTiming(1.09, {
+        duration: 700,
+        easing: Easing.out(Easing.cubic),
+      });
+      // Pulse corner dots to full brightness
+      cornerPulse.value = withRepeat(
+        withSequence(
+          withTiming(1, { duration: 350, easing: Easing.out(Easing.cubic) }),
+          withTiming(0.55, { duration: 600, easing: Easing.inOut(Easing.sin) }),
+          withTiming(1, { duration: 350, easing: Easing.out(Easing.cubic) })
+        ),
+        3,
+        false
+      );
+    } else {
+      imageScale.value = withTiming(1, { duration: 300 });
+      cornerPulse.value = withTiming(0.7, { duration: 250 });
+    }
+  }, [isAnswered, imageScale, cornerPulse]);
+
   const imageStyle = useAnimatedStyle(() => ({
     opacity: imageOpacity.value,
+    transform: [{ scale: imageScale.value }],
+  }));
+
+  const cornerStyle = useAnimatedStyle(() => ({
+    opacity: cornerPulse.value,
   }));
 
   const isLoading = isCheckingCache || (isGenerating && !imageUrl);
@@ -253,8 +294,11 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <View style={styles.wrapper}>
-      {/* Outer gold border frame */}
-      <View style={styles.outerBorderFrame}>
+      {/* Outer gold border frame — glows when answered */}
+      <View style={[
+        styles.outerBorderFrame,
+        isAnswered && styles.outerBorderFrameAnswered,
+      ]}>
         {/* Container */}
         <View style={styles.container}>
           {/* Loading state */}
@@ -277,7 +321,7 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
             </View>
           )}
 
-          {/* Generated image */}
+          {/* Generated image with parallax scale */}
           {imageUrl && (
             <Animated.View style={[StyleSheet.absoluteFill, imageStyle]}>
               <Image
@@ -315,11 +359,24 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
             pointerEvents="none"
           />
 
-          {/* Sacred corner accents */}
-          <SacredCornerDot style={styles.cornerTL} />
-          <SacredCornerDot style={styles.cornerTR} />
-          <SacredCornerDot style={styles.cornerBL} />
-          <SacredCornerDot style={styles.cornerBR} />
+          {/* Answered golden glow overlay */}
+          {isAnswered && (
+            <LinearGradient
+              colors={['rgba(212,175,55,0.12)', 'transparent', 'rgba(212,175,55,0.08)']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={StyleSheet.absoluteFill}
+              pointerEvents="none"
+            />
+          )}
+
+          {/* Sacred corner accents — pulse when answered */}
+          <Animated.View style={[StyleSheet.absoluteFill, cornerStyle]} pointerEvents="none">
+            <SacredCornerDot style={styles.cornerTL} />
+            <SacredCornerDot style={styles.cornerTR} />
+            <SacredCornerDot style={styles.cornerBL} />
+            <SacredCornerDot style={styles.cornerBR} />
+          </Animated.View>
 
           {/* Gold top edge shimmer line */}
           <LinearGradient
@@ -333,8 +390,8 @@ function QuizThematicImage({ questionId, prompt, fallbackEmoji = '✨' }: QuizTh
       </View>
 
       {/* Gold side accents */}
-      <View style={styles.sideAccentLeft} />
-      <View style={styles.sideAccentRight} />
+      <View style={[styles.sideAccentLeft, isAnswered && styles.sideAccentActive]} />
+      <View style={[styles.sideAccentRight, isAnswered && styles.sideAccentActive]} />
     </View>
   );
 }
@@ -362,6 +419,12 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 8,
+  },
+  outerBorderFrameAnswered: {
+    borderColor: 'rgba(212,175,55,0.85)',
+    shadowOpacity: 0.65,
+    shadowRadius: 20,
+    elevation: 14,
   },
   container: {
     width: '100%',
@@ -442,19 +505,19 @@ const styles = StyleSheet.create({
   // ── Corner decorations ──
   cornerDot: {
     position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
     backgroundColor: 'transparent',
     borderWidth: 1.5,
-    borderColor: 'rgba(212,175,55,0.7)',
+    borderColor: Colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cornerDotInner: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
+    width: 4,
+    height: 4,
+    borderRadius: 2,
     backgroundColor: Colors.gold,
   },
   cornerTL: { top: 10, left: 10 },
@@ -481,6 +544,9 @@ const styles = StyleSheet.create({
     borderRadius: 1,
     backgroundColor: Colors.gold,
     opacity: 0.5,
+  },
+  sideAccentActive: {
+    opacity: 1,
   },
   // ── Fallback ──
   fallbackContainer: {
