@@ -1,0 +1,441 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Share,
+  Animated,
+} from 'react-native';
+import { router } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import SacredBackground from '@/components/SacredBackground';
+import GlassCard from '@/components/GlassCard';
+import AffinityChart from '@/components/AffinityChart';
+import { Colors } from '@/constants/colors';
+import { useLanguage } from '@/context/LanguageContext';
+import { useApp } from '@/context/AppContext';
+import { religions } from '@/constants/religions';
+import { ReligionId } from '@/types';
+
+function useCountUp(target: number, duration: number, started: boolean) {
+  const [value, setValue] = useState(0);
+
+  useEffect(() => {
+    if (!started) return;
+    let startTime: number | null = null;
+    let frameId: number;
+
+    const animate = (timestamp: number) => {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      setValue(Math.round(eased * target));
+      if (progress < 1) {
+        frameId = requestAnimationFrame(animate);
+      }
+    };
+
+    frameId = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(frameId);
+  }, [target, duration, started]);
+
+  return value;
+}
+
+export default function QuizResultsScreen() {
+  const insets = useSafeAreaInsets();
+  const { isIT } = useLanguage();
+  const { quizCompleted, topMatch, affinities, resetQuiz } = useApp();
+
+  // Animation refs
+  const titleOpacity = useRef(new Animated.Value(0)).current;
+  const titleTranslateY = useRef(new Animated.Value(-20)).current;
+  const circleScale = useRef(new Animated.Value(0.2)).current;
+  const circleOpacity = useRef(new Animated.Value(0)).current;
+  const nameOpacity = useRef(new Animated.Value(0)).current;
+  const chartOpacity = useRef(new Animated.Value(0)).current;
+  const actionsOpacity = useRef(new Animated.Value(0)).current;
+  const glowAnim = useRef(new Animated.Value(0.5)).current;
+
+  const [countStarted, setCountStarted] = useState(false);
+
+  const topAffinity = affinities[0];
+  const topPercentage = topAffinity?.percentage ?? 0;
+  const countedPercentage = useCountUp(topPercentage, 1200, countStarted);
+
+  useEffect(() => {
+    if (!quizCompleted) {
+      router.replace('/quiz');
+      return;
+    }
+
+    const sequence = Animated.sequence([
+      Animated.parallel([
+        Animated.timing(titleOpacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+        Animated.timing(titleTranslateY, { toValue: 0, duration: 700, useNativeDriver: true }),
+      ]),
+      Animated.delay(200),
+      Animated.parallel([
+        Animated.spring(circleScale, { toValue: 1, tension: 60, friction: 8, useNativeDriver: true }),
+        Animated.timing(circleOpacity, { toValue: 1, duration: 500, useNativeDriver: true }),
+      ]),
+      Animated.delay(300),
+      Animated.timing(nameOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.delay(400),
+      Animated.timing(chartOpacity, { toValue: 1, duration: 700, useNativeDriver: true }),
+      Animated.delay(200),
+      Animated.timing(actionsOpacity, { toValue: 1, duration: 600, useNativeDriver: true }),
+    ]);
+
+    sequence.start(() => {
+      setCountStarted(true);
+    });
+
+    setTimeout(() => setCountStarted(true), 1200);
+
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(glowAnim, { toValue: 1, duration: 1800, useNativeDriver: true }),
+        Animated.timing(glowAnim, { toValue: 0.5, duration: 1800, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [quizCompleted]);
+
+  async function handleShare() {
+    if (!topMatch) return;
+    const religion = religions[topMatch];
+    const religionName = isIT ? religion.nameIT : religion.nameEN;
+    const message = isIT
+      ? `Ho scoperto che la mia affinità spirituale è con ${religionName} (${topPercentage}%)! Scopri la tua su AnimaMundi ✨`
+      : `I discovered my spiritual affinity is with ${religionName} (${topPercentage}%)! Discover yours on AnimaMundi ✨`;
+
+    try {
+      await Share.share({ message });
+    } catch {
+      // ignore
+    }
+  }
+
+  function handleExplore() {
+    if (!topMatch) return;
+    router.push(`/religion/${topMatch}`);
+  }
+
+  function handleRetake() {
+    resetQuiz();
+    router.replace('/quiz');
+  }
+
+  if (!quizCompleted || !topMatch) {
+    return null;
+  }
+
+  const religion = religions[topMatch as ReligionId];
+  const religionName = isIT ? religion.nameIT : religion.nameEN;
+  const topColor = religion.primaryColor;
+
+  return (
+    <SacredBackground colors={['#0f0c29', '#1a0533', '#0A192F']}>
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity
+          onPress={() => router.back()}
+          style={styles.backButton}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityRole="button"
+          accessibilityLabel={isIT ? 'Indietro' : 'Back'}
+        >
+          <Text style={styles.backArrow}>‹</Text>
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Title */}
+        <Animated.View
+          style={{
+            opacity: titleOpacity,
+            transform: [{ translateY: titleTranslateY }],
+            alignItems: 'center',
+            marginTop: 8,
+            marginBottom: 28,
+          }}
+        >
+          <Text style={styles.preTitle}>
+            {isIT ? '✦ Il Tuo Risultato ✦' : '✦ Your Result ✦'}
+          </Text>
+          <Text style={styles.resultTitle}>
+            {isIT ? 'La Tua Anima Vibra con' : 'Your Soul Resonates with'}
+          </Text>
+        </Animated.View>
+
+        {/* Religion circle reveal */}
+        <Animated.View
+          style={{
+            opacity: circleOpacity,
+            transform: [{ scale: circleScale }],
+            alignItems: 'center',
+            marginBottom: 8,
+          }}
+        >
+          <Animated.View
+            style={[
+              styles.religionCircleGlow,
+              {
+                shadowColor: topColor,
+                shadowOpacity: glowAnim,
+                borderColor: topColor,
+              },
+            ]}
+          >
+            <LinearGradient
+              colors={religion.gradientColors}
+              style={styles.religionCircleGradient}
+            >
+              <Text style={styles.religionEmoji}>{religion.symbol}</Text>
+            </LinearGradient>
+          </Animated.View>
+        </Animated.View>
+
+        {/* Religion name + percentage */}
+        <Animated.View
+          style={{
+            opacity: nameOpacity,
+            alignItems: 'center',
+            marginBottom: 28,
+          }}
+        >
+          <Text style={[styles.religionName, { color: topColor }]}>{religionName}</Text>
+          <View style={styles.percentageRow}>
+            <Text style={[styles.percentageNumber, { color: topColor }]}>
+              {countedPercentage}
+            </Text>
+            <Text style={[styles.percentageSign, { color: topColor }]}>%</Text>
+          </View>
+          <Text style={styles.affinityLabel}>
+            {isIT ? 'di affinità spirituale' : 'spiritual affinity'}
+          </Text>
+        </Animated.View>
+
+        {/* Affinity chart */}
+        <Animated.View style={{ opacity: chartOpacity, width: '100%', paddingHorizontal: 16 }}>
+          <GlassCard style={styles.chartCard} padding={20}>
+            <Text style={styles.sectionTitle}>
+              {isIT ? 'Tutte le tue Affinità' : 'All Your Affinities'}
+            </Text>
+            <AffinityChart affinities={affinities} />
+          </GlassCard>
+        </Animated.View>
+
+        {/* Action buttons */}
+        <Animated.View
+          style={{
+            opacity: actionsOpacity,
+            width: '100%',
+            paddingHorizontal: 16,
+            marginTop: 24,
+            gap: 12,
+          }}
+        >
+          {/* Explore */}
+          <TouchableOpacity onPress={handleExplore} activeOpacity={0.85}>
+            <LinearGradient
+              colors={[Colors.gold, Colors.amber]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.primaryButton}
+            >
+              <Text style={styles.primaryButtonText}>
+                {isIT ? `Esplora ${religionName}` : `Explore ${religionName}`}
+              </Text>
+              <Text style={styles.primaryButtonArrow}> →</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+
+          {/* Share */}
+          <TouchableOpacity
+            onPress={handleShare}
+            style={styles.outlineButton}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.outlineButtonText}>
+              {isIT ? 'Condividi il Risultato' : 'Share Result'}
+            </Text>
+            <Text style={styles.outlineButtonIcon}> ↗</Text>
+          </TouchableOpacity>
+
+          {/* Retake */}
+          <TouchableOpacity
+            onPress={handleRetake}
+            style={styles.ghostButton}
+            activeOpacity={0.7}
+          >
+            <Text style={styles.ghostButtonText}>
+              {isIT ? 'Rifai il Quiz' : 'Retake Quiz'}
+            </Text>
+          </TouchableOpacity>
+        </Animated.View>
+      </ScrollView>
+    </SacredBackground>
+  );
+}
+
+const styles = StyleSheet.create({
+  topBar: {
+    paddingHorizontal: 20,
+    paddingBottom: 8,
+    zIndex: 20,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: Colors.glassBorder,
+  },
+  backArrow: {
+    fontSize: 28,
+    color: Colors.gold,
+    lineHeight: 32,
+    marginTop: -2,
+  },
+  scrollContent: {
+    alignItems: 'center',
+    paddingHorizontal: 0,
+  },
+  preTitle: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 11,
+    color: Colors.gold,
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  resultTitle: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 26,
+    color: Colors.textPrimary,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    letterSpacing: 0.3,
+    lineHeight: 34,
+  },
+  religionCircleGlow: {
+    width: 160,
+    height: 160,
+    borderRadius: 80,
+    borderWidth: 3,
+    shadowOffset: { width: 0, height: 0 },
+    shadowRadius: 30,
+    elevation: 16,
+    overflow: 'hidden',
+  },
+  religionCircleGradient: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  religionEmoji: {
+    fontSize: 68,
+  },
+  religionName: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 30,
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  percentageRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    marginBottom: 6,
+  },
+  percentageNumber: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 56,
+    lineHeight: 62,
+  },
+  percentageSign: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 28,
+    lineHeight: 44,
+    marginTop: 6,
+  },
+  affinityLabel: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 13,
+    color: Colors.textSecondary,
+    letterSpacing: 0.5,
+  },
+  chartCard: {
+    width: '100%',
+  },
+  sectionTitle: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 18,
+    color: Colors.gold,
+    marginBottom: 20,
+  },
+  primaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+    borderRadius: 50,
+    shadowColor: Colors.gold,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
+  },
+  primaryButtonText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 17,
+    color: Colors.darkNavy,
+  },
+  primaryButtonArrow: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 17,
+    color: Colors.darkNavy,
+  },
+  outlineButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 15,
+    paddingHorizontal: 24,
+    borderRadius: 50,
+    borderWidth: 1.5,
+    borderColor: Colors.gold,
+    backgroundColor: 'transparent',
+  },
+  outlineButtonText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 16,
+    color: Colors.gold,
+  },
+  outlineButtonIcon: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 16,
+    color: Colors.gold,
+  },
+  ghostButton: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 24,
+  },
+  ghostButtonText: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 15,
+    color: Colors.textSecondary,
+    textDecorationLine: 'underline',
+  },
+});
