@@ -43,9 +43,7 @@ export default function RootLayout() {
         <Stack>
           <Stack.Screen name="index" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="quiz/index" options={{ headerShown: false }} />
-          <Stack.Screen name="quiz/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="quiz/results" options={{ headerShown: false }} />
+          <Stack.Screen name="quiz" options={{ headerShown: false }} />
           <Stack.Screen name="religion/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="comparison" options={{ headerShown: false }} />
         </Stack>

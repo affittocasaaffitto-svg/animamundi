@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, memo } from 'react';
+import React, { useEffect, useState, memo } from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -11,15 +11,14 @@ import Animated, {
   withSequence,
   Easing,
 } from 'react-native-reanimated';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useImageGeneration } from '@fastshot/ai';
 import Svg, { Circle, Line } from 'react-native-svg';
 import { Colors } from '@/constants/colors';
+import { QUIZ_IMAGES } from '@/constants/quizImages';
 
 const { width } = Dimensions.get('window');
 
-const QUIZ_IMAGE_CACHE_PREFIX = 'anima_quiz_img_v1_';
 const IMAGE_HEIGHT = 200;
+const LOADING_DURATION_MS = 600;
 
 // ─── Sacred Geometry Corner Decoration ──────────────────────────────────────
 function SacredCornerDot({ style }: { style?: object }) {
@@ -30,7 +29,7 @@ function SacredCornerDot({ style }: { style?: object }) {
   );
 }
 
-// ─── Loading Shimmer ─────────────────────────────────────────────────────────
+// ─── Loading Shimmer (Sacred Mandala) ───────────────────────────────────────
 function LoadingShimmer({ questionId }: { questionId: number }) {
   const shimmerX = useSharedValue(-1);
   const pulseOpacity = useSharedValue(0.4);
@@ -165,23 +164,16 @@ function LoadingShimmer({ questionId }: { questionId: number }) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 interface QuizThematicImageProps {
   questionId: number;
-  prompt: string;
   fallbackEmoji?: string;
   isAnswered?: boolean;
 }
 
 function QuizThematicImage({
   questionId,
-  prompt,
   fallbackEmoji = '✨',
   isAnswered = false,
 }: QuizThematicImageProps) {
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [isCheckingCache, setIsCheckingCache] = useState(true);
-  const [hasFailed, setHasFailed] = useState(false);
-
-  const generateImageRef = useRef<typeof generateImage | null>(null);
-  const hasTriggeredRef = useRef(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   const imageOpacity = useSharedValue(0);
   // Parallax zoom: start at 1, zoom to 1.09 when answered
@@ -189,72 +181,26 @@ function QuizThematicImage({
   // Corner dots pulse when answered
   const cornerPulse = useSharedValue(0.7);
 
-  const { generateImage, isLoading: isGenerating } = useImageGeneration({
-    onSuccess: async (response) => {
-      const url = response.images?.[0];
-      if (url) {
-        try {
-          await AsyncStorage.setItem(`${QUIZ_IMAGE_CACHE_PREFIX}${questionId}`, url);
-        } catch {
-          // ignore cache write failure
-        }
-        setImageUrl(url);
-        imageOpacity.value = withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) });
-      } else {
-        setHasFailed(true);
-      }
-    },
-    onError: () => {
-      setHasFailed(true);
-    },
-  });
+  const imageSource = QUIZ_IMAGES[questionId];
 
-  // Keep ref current so the cache-check effect can call it without re-running
-  generateImageRef.current = generateImage;
-
+  // Reset state on question change & show brief sacred loading transition
   useEffect(() => {
-    // Reset per question
-    hasTriggeredRef.current = false;
-    setImageUrl(null);
-    setHasFailed(false);
-    setIsCheckingCache(true);
+    setIsLoading(true);
     imageOpacity.value = 0;
     imageScale.value = 1;
     cornerPulse.value = 0.7;
 
-    const cacheKey = `${QUIZ_IMAGE_CACHE_PREFIX}${questionId}`;
-
-    AsyncStorage.getItem(cacheKey)
-      .then((cached) => {
-        if (cached) {
-          setImageUrl(cached);
-          imageOpacity.value = withTiming(1, { duration: 400 });
-          setIsCheckingCache(false);
-        } else {
-          setIsCheckingCache(false);
-          if (!hasTriggeredRef.current && generateImageRef.current) {
-            hasTriggeredRef.current = true;
-            generateImageRef.current({
-              prompt,
-              width: 1024,
-              height: 640,
-            });
-          }
-        }
-      })
-      .catch(() => {
-        setIsCheckingCache(false);
-        if (!hasTriggeredRef.current && generateImageRef.current) {
-          hasTriggeredRef.current = true;
-          generateImageRef.current({
-            prompt,
-            width: 1024,
-            height: 640,
-          });
-        }
+    // Brief sacred loading mandala transition before revealing the image
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+      imageOpacity.value = withTiming(1, {
+        duration: 500,
+        easing: Easing.out(Easing.cubic),
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [questionId, prompt]);
+    }, LOADING_DURATION_MS);
+
+    return () => clearTimeout(timer);
+  }, [questionId, imageOpacity, imageScale, cornerPulse]);
 
   // ── Parallax zoom effect when answer selected ──────────────────────────────
   useEffect(() => {
@@ -289,8 +235,6 @@ function QuizThematicImage({
     opacity: cornerPulse.value,
   }));
 
-  const isLoading = isCheckingCache || (isGenerating && !imageUrl);
-
   // ── Render ──────────────────────────────────────────────────────────────────
   return (
     <View style={styles.wrapper}>
@@ -301,11 +245,11 @@ function QuizThematicImage({
       ]}>
         {/* Container */}
         <View style={styles.container}>
-          {/* Loading state */}
-          {isLoading && !imageUrl && <LoadingShimmer questionId={questionId} />}
+          {/* Loading state — Sacred Mandala shimmer */}
+          {isLoading && <LoadingShimmer questionId={questionId} />}
 
-          {/* Failed fallback */}
-          {hasFailed && !imageUrl && (
+          {/* Fallback if no static image found */}
+          {!imageSource && !isLoading && (
             <View style={styles.fallbackContainer}>
               <LinearGradient
                 colors={['#050E1F', '#0A192F', '#0d1f3c']}
@@ -321,14 +265,14 @@ function QuizThematicImage({
             </View>
           )}
 
-          {/* Generated image with parallax scale */}
-          {imageUrl && (
+          {/* Static curated image with parallax scale */}
+          {imageSource && (
             <Animated.View style={[StyleSheet.absoluteFill, imageStyle]}>
               <Image
-                source={{ uri: imageUrl }}
+                source={imageSource}
                 style={styles.image}
                 contentFit="cover"
-                transition={400}
+                transition={300}
               />
             </Animated.View>
           )}

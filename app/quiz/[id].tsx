@@ -29,7 +29,6 @@ import { useApp } from '@/context/AppContext';
 import { QuizAnswer } from '@/types';
 import GoldenParticles from '@/components/GoldenParticles';
 import QuizThematicImage from '@/components/QuizThematicImage';
-import { QUIZ_IMAGE_PROMPTS } from '@/constants/quizImagePrompts';
 
 const { width, height } = Dimensions.get('window');
 const QUIZ_PROGRESS_KEY = 'anima_quiz_progress';
@@ -531,11 +530,10 @@ export default function QuizQuestionScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Animated.View style={[styles.questionBlock, contentStyle]}>
-          {/* AI-Generated Thematic Image */}
+          {/* Curated Thematic Image */}
           <Animated.View style={[styles.thematicImageWrapper, iconStyle]}>
             <QuizThematicImage
               questionId={currentQuestion.id}
-              prompt={QUIZ_IMAGE_PROMPTS[currentQuestion.id] ?? `Spiritual mystical scene for question ${currentQuestion.id}, navy blue and gold, ${currentQuestion.textEN}`}
               fallbackEmoji={currentQuestion.iconEmoji}
               isAnswered={selectedOption !== null}
             />
