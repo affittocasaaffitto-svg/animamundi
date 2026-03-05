@@ -7,6 +7,7 @@ import {
   ScrollView,
   Dimensions,
   FlatList,
+  Image,
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
@@ -33,8 +34,22 @@ import { translations } from '@/constants/i18n';
 import { ReligionId } from '@/types';
 
 const { width } = Dimensions.get('window');
-const HERO_HEIGHT = 360;
+const HERO_HEIGHT = 380;
 const SLIDE_WIDTH = width;
+
+// ─── AI-Generated Hero Images ─────────────────────────────────────────────────
+const RELIGION_IMAGES: Record<string, number> = {
+  christianity:   require('@/assets/religions/christianity.jpg') as number,
+  islam:          require('@/assets/religions/islam.jpg') as number,
+  hinduism:       require('@/assets/religions/hinduism.jpg') as number,
+  buddhism:       require('@/assets/religions/buddhism.jpg') as number,
+  judaism:        require('@/assets/religions/judaism.jpg') as number,
+  sikhism:        require('@/assets/religions/sikhism.jpg') as number,
+  taoism:         require('@/assets/religions/taoism.jpg') as number,
+  shintoism:      require('@/assets/religions/shintoism.jpg') as number,
+  zoroastrianism: require('@/assets/religions/zoroastrianism.jpg') as number,
+  animism:        require('@/assets/religions/animism.jpg') as number,
+};
 
 type TabId = 'origins' | 'beliefs' | 'practice' | 'sacred_places' | 'celebrations' | 'wisdom';
 const TAB_IDS: TabId[] = ['origins', 'beliefs', 'practice', 'sacred_places', 'celebrations', 'wisdom'];
@@ -61,7 +76,12 @@ const HERO_SLIDES: HeroSlide[] = [
 function IdentitySlide({ religion, isIT }: { religion: ReligionData; isIT: boolean }) {
   return (
     <View style={[heroSlideStyles.slide, { width: SLIDE_WIDTH }]}>
-      <Text style={heroSlideStyles.symbol}>{religion.symbol}</Text>
+      {/* Symbol with glow backdrop */}
+      <View style={heroSlideStyles.symbolWrapper}>
+        <View style={[heroSlideStyles.symbolGlow, { backgroundColor: `${religion.primaryColor}30` }]} />
+        <View style={heroSlideStyles.symbolInnerGlow} />
+        <Text style={heroSlideStyles.symbol}>{religion.symbol}</Text>
+      </View>
       <Text style={heroSlideStyles.name}>{isIT ? religion.nameIT : religion.nameEN}</Text>
       <Text style={heroSlideStyles.shortDesc} numberOfLines={3}>
         {isIT ? religion.shortDescIT : religion.shortDescEN}
@@ -93,20 +113,25 @@ function BeliefsSlide({ religion, isIT }: { religion: ReligionData; isIT: boolea
       <Text style={heroSlideStyles.slideTagline}>
         {isIT ? '✦ Credenze Fondamentali ✦' : '✦ Core Beliefs ✦'}
       </Text>
-      <View style={heroSlideStyles.beliefList}>
-        {preview.map((b, i) => (
-          <View key={i} style={heroSlideStyles.beliefRow}>
-            <View style={[heroSlideStyles.beliefDot, { backgroundColor: religion.primaryColor }]} />
-            <Text style={heroSlideStyles.beliefPreviewTitle}>
-              {isIT ? b.titleIT : b.titleEN}
+      {/* glassmorphism content card */}
+      <View style={heroSlideStyles.glassContentCard}>
+        <BlurView intensity={22} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={heroSlideStyles.glassCardOverlay} />
+        <View style={heroSlideStyles.beliefList}>
+          {preview.map((b, i) => (
+            <View key={i} style={heroSlideStyles.beliefRow}>
+              <View style={[heroSlideStyles.beliefDot, { backgroundColor: religion.primaryColor }]} />
+              <Text style={heroSlideStyles.beliefPreviewTitle}>
+                {isIT ? b.titleIT : b.titleEN}
+              </Text>
+            </View>
+          ))}
+          {religion.coreBeliefs.length > 2 && (
+            <Text style={heroSlideStyles.moreBeliefs}>
+              +{religion.coreBeliefs.length - 2} {isIT ? 'altri...' : 'more...'}
             </Text>
-          </View>
-        ))}
-        {religion.coreBeliefs.length > 2 && (
-          <Text style={heroSlideStyles.moreBeliefs}>
-            +{religion.coreBeliefs.length - 2} {isIT ? 'altri...' : 'more...'}
-          </Text>
-        )}
+          )}
+        </View>
       </View>
       <View style={heroSlideStyles.conceptPillsRow}>
         {religion.keyConcepts.slice(0, 3).map((c, i) => (
@@ -125,11 +150,25 @@ function WisdomSlide({ religion, isIT }: { religion: ReligionData; isIT: boolean
       <Text style={heroSlideStyles.slideTagline}>
         {isIT ? '✦ Saggezza Antica ✦' : '✦ Ancient Wisdom ✦'}
       </Text>
-      <Text style={heroSlideStyles.quoteOpeningMark}>{'\u201C'}</Text>
-      <Text style={heroSlideStyles.heroQuoteText} numberOfLines={4}>
-        {religion.wisdom.quote.text}
-      </Text>
-      <Text style={heroSlideStyles.heroQuoteAuthor}>— {religion.wisdom.quote.author}</Text>
+      {/* glassmorphism quote card */}
+      <View style={heroSlideStyles.glassContentCard}>
+        <BlurView intensity={22} tint="dark" style={StyleSheet.absoluteFill} />
+        <View style={heroSlideStyles.glassCardOverlay} />
+        {/* top gold accent */}
+        <LinearGradient
+          colors={[`${religion.primaryColor}80`, Colors.gold, `${religion.primaryColor}80`]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={heroSlideStyles.glassCardTopAccent}
+        />
+        <View style={{ position: 'relative', zIndex: 1 }}>
+          <Text style={heroSlideStyles.quoteOpeningMark}>{'\u201C'}</Text>
+          <Text style={heroSlideStyles.heroQuoteText} numberOfLines={4}>
+            {religion.wisdom.quote.text}
+          </Text>
+          <Text style={heroSlideStyles.heroQuoteAuthor}>— {religion.wisdom.quote.author}</Text>
+        </View>
+      </View>
     </View>
   );
 }
@@ -140,10 +179,32 @@ const heroSlideStyles = StyleSheet.create({
     paddingTop: 8,
     alignItems: 'center',
   },
-  symbol: {
-    fontSize: 76,
+  symbolWrapper: {
+    width: 110,
+    height: 110,
+    justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 10,
+    position: 'relative',
+  },
+  symbolGlow: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+  },
+  symbolInnerGlow: {
+    position: 'absolute',
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: 'rgba(212,175,55,0.15)',
+  },
+  symbol: {
+    fontSize: 68,
     textAlign: 'center',
+    position: 'relative',
+    zIndex: 1,
   },
   name: {
     fontFamily: 'PlayfairDisplay_700Bold',
@@ -278,8 +339,29 @@ const heroSlideStyles = StyleSheet.create({
   heroQuoteAuthor: {
     fontFamily: 'Montserrat_400Regular',
     fontSize: 13,
-    color: 'rgba(212,175,55,0.75)',
+    color: 'rgba(212,175,55,0.85)',
     textAlign: 'center',
+  },
+  // Glassmorphism content card (for beliefs & wisdom slides over AI image)
+  glassContentCard: {
+    width: '100%',
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.25)',
+    marginBottom: 14,
+    padding: 18,
+  },
+  glassCardOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(5,14,31,0.55)',
+  },
+  glassCardTopAccent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 2,
   },
 });
 
@@ -1015,12 +1097,34 @@ export default function ReligionDetailScreen() {
     <View style={styles.screen}>
       {/* ── Hero Gallery Section ── */}
       <View style={styles.hero}>
-        {/* Gradient background */}
+        {/* AI-generated hero image */}
+        {RELIGION_IMAGES[religion.id] ? (
+          <Image
+            source={RELIGION_IMAGES[religion.id]}
+            style={styles.heroImage}
+            resizeMode="cover"
+          />
+        ) : null}
+
+        {/* Navy glassmorphism overlay (makes image feel part of the design) */}
         <LinearGradient
-          colors={[gradColors[0], gradColors[1], Colors.navy]}
+          colors={[
+            'rgba(5,14,31,0.45)',
+            `${gradColors[0]}55`,
+            `${gradColors[1]}50`,
+            'rgba(5,14,31,0.80)',
+          ]}
           start={{ x: 0.1, y: 0 }}
           end={{ x: 0.9, y: 1 }}
           style={StyleSheet.absoluteFill}
+        />
+
+        {/* Subtle vignette on top edge */}
+        <LinearGradient
+          colors={['rgba(5,14,31,0.70)', 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={styles.heroTopVignette}
         />
 
         {/* Animated orbs */}
@@ -1204,6 +1308,21 @@ const styles = StyleSheet.create({
     height: HERO_HEIGHT,
     overflow: 'hidden',
     position: 'relative',
+  },
+  heroImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
+  heroTopVignette: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 120,
+    zIndex: 2,
   },
   heroTopBar: {
     position: 'absolute',
