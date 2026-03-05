@@ -29,6 +29,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/Header';
 import SacredBackground from '@/components/SacredBackground';
+import AdBanner from '@/components/AdBanner';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 const HERO_HEIGHT = SCREEN_HEIGHT * 0.52;
@@ -713,6 +714,9 @@ export default function DailyScreen() {
             </Animated.View>
           )}
         </View>
+
+        {/* ═══ Ad Banner ═══ */}
+        <AdBanner marginTop={28} marginBottom={8} />
 
         {/* ═══ 4. PAST REFLECTIONS — Premium magazine covers library ═══ */}
         <View style={magazineStyles.section}>

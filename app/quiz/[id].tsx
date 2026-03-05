@@ -30,6 +30,7 @@ import { useApp } from '@/context/AppContext';
 import { QuizAnswer } from '@/types';
 import GoldenParticles from '@/components/GoldenParticles';
 import QuizThematicImage from '@/components/QuizThematicImage';
+import { preloadInterstitial, showInterstitial } from '@/lib/interstitialAd';
 
 const { width, height } = Dimensions.get('window');
 const QUIZ_PROGRESS_KEY = 'anima_quiz_progress';
@@ -365,6 +366,11 @@ export default function QuizQuestionScreen() {
     transform: [{ scale: iconScale.value }],
   }));
 
+  // ── Preload interstitial ad early so it's ready when quiz finishes ──
+  useEffect(() => {
+    preloadInterstitial();
+  }, []);
+
   // ── Cleanup on unmount ──────────────────────────────────────────────────
   useEffect(() => {
     return () => {
@@ -486,6 +492,10 @@ export default function QuizQuestionScreen() {
 
           // Update context (state update is batched, may not propagate instantly)
           setQuizResults(finalAnswers);
+
+          // Show interstitial ad before navigating to results.
+          // If the ad isn't ready it resolves immediately — never blocks the user.
+          await showInterstitial();
 
           // Navigate — use replace so user can't go "back" into the quiz
           try {

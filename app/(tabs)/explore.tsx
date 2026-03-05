@@ -22,6 +22,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/Header';
 import SacredBackground from '@/components/SacredBackground';
+import AdBanner from '@/components/AdBanner';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const H_PAD = 16;
@@ -694,6 +695,9 @@ export default function ExploreScreen() {
             <MicroWisdomCard key={item.id} item={item} />
           ))}
         </ScrollView>
+
+        {/* ── Ad Banner ── */}
+        <AdBanner marginTop={20} marginBottom={12} />
 
         <View style={{ height: 32 }} />
       </ScrollView>

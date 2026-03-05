@@ -29,6 +29,7 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import Header from '@/components/Header';
 import SacredBackground from '@/components/SacredBackground';
+import AdBanner from '@/components/AdBanner';
 import type { ReligionId } from '@/types';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -697,6 +698,9 @@ export default function HomeScreen() {
         </Animated.View>
 
         <BentoGrid isIT={isIT} />
+
+        {/* ── Ad Banner ── */}
+        <AdBanner marginTop={24} marginBottom={8} />
 
         {/* ── Confronta ── */}
         <View style={styles.sectionHeader}>
