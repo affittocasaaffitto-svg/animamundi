@@ -41,6 +41,7 @@ const CACHE = {
   comparison: 'explore_tile_v1_comparison',
   sacredMap: 'explore_tile_v1_sacred_map',
   portal: 'explore_tile_v1_daily_portal',
+  wisdom: (id: string) => `explore_wisdom_v2_${id}`,
 };
 
 // ─── AI Prompts ────────────────────────────────────────────────────────────────
@@ -52,6 +53,16 @@ const PROMPTS = {
     'Mystical world map, constellations of sacred gold lines on deep navy velvet background, ethereal glowing points, 8k resolution, cinematic lighting, ancient cosmic cartography',
   portal:
     'A cosmic portal surrounded by blurred sacred symbols, golden light vortex, deep navy atmosphere, ethereal divine energy, ultra-premium spiritual art, 8k resolution',
+};
+
+// ─── Wisdom-card AI prompts per tradition key ─────────────────────────────────
+const WISDOM_PROMPTS: Record<string, string> = {
+  '1': 'Ethereal golden lotus floating on a tranquil cosmic navy pond, sacred Buddhist meditation aura, luminous petals of gold, miniature spiritual art, 8k cinematic',
+  '2': 'Sacred Islamic geometric arabesque in radiant gold, celestial crescent moon glow, deep navy cosmos, miniature spiritual art, 8k cinematic',
+  '3': 'Cosmic Hindu sacred fire and golden mandala spirals, divine Brahman energy swirls, deep navy void, miniature spiritual art, 8k cinematic',
+  '4': 'Divine golden light rays piercing through a celestial cathedral, sacred beams on navy, miniature spiritual art, 8k cinematic',
+  '5': 'Flowing golden Taoist energy, yin yang cosmic harmony, sacred mountain mist on deep navy sky, miniature spiritual art, 8k cinematic',
+  '6': 'Sacred golden menorah light in a cosmic starfield, divine glow, deep navy firmament, miniature spiritual art, 8k cinematic',
 };
 
 // ─── Daily facts ───────────────────────────────────────────────────────────────
@@ -83,51 +94,22 @@ const FACTS_EN = [
 
 // ─── Micro-wisdom cards ────────────────────────────────────────────────────────
 const WISDOM_IT = [
-  { id: '1', text: 'Il momento presente è l\'unico tempo che esiste davvero.', tradition: 'Buddismo', emoji: '☸️' },
-  { id: '2', text: 'Dio è più vicino a te della tua vena giugulare.', tradition: 'Islam', emoji: '☪️' },
-  { id: '3', text: 'Atman è Brahman — l\'anima è l\'universo.', tradition: 'Induismo', emoji: '🕉️' },
-  { id: '4', text: 'In principio era il Verbo, e il Verbo era Dio.', tradition: 'Cristianesimo', emoji: '✝️' },
-  { id: '5', text: 'Il Tao che può essere nominato non è il Tao eterno.', tradition: 'Taoismo', emoji: '☯️' },
-  { id: '6', text: 'Ascolta, Israele: il Signore è uno solo.', tradition: 'Ebraismo', emoji: '✡️' },
+  { id: '1', text: 'Il momento presente \u00e8 l\'unico tempo che esiste davvero.', tradition: 'Buddismo' },
+  { id: '2', text: 'Dio \u00e8 pi\u00f9 vicino a te della tua vena giugulare.', tradition: 'Islam' },
+  { id: '3', text: 'Atman \u00e8 Brahman \u2014 l\'anima \u00e8 l\'universo.', tradition: 'Induismo' },
+  { id: '4', text: 'In principio era il Verbo, e il Verbo era Dio.', tradition: 'Cristianesimo' },
+  { id: '5', text: 'Il Tao che pu\u00f2 essere nominato non \u00e8 il Tao eterno.', tradition: 'Taoismo' },
+  { id: '6', text: 'Ascolta, Israele: il Signore \u00e8 uno solo.', tradition: 'Ebraismo' },
 ];
 
 const WISDOM_EN = [
-  { id: '1', text: 'The present moment is the only time that truly exists.', tradition: 'Buddhism', emoji: '☸️' },
-  { id: '2', text: 'God is closer to you than your jugular vein.', tradition: 'Islam', emoji: '☪️' },
-  { id: '3', text: 'Atman is Brahman — the soul is the universe.', tradition: 'Hinduism', emoji: '🕉️' },
-  { id: '4', text: 'In the beginning was the Word, and the Word was God.', tradition: 'Christianity', emoji: '✝️' },
-  { id: '5', text: 'The Tao that can be named is not the eternal Tao.', tradition: 'Taoism', emoji: '☯️' },
-  { id: '6', text: 'Hear, O Israel, the Lord our God, the Lord is One.', tradition: 'Judaism', emoji: '✡️' },
+  { id: '1', text: 'The present moment is the only time that truly exists.', tradition: 'Buddhism' },
+  { id: '2', text: 'God is closer to you than your jugular vein.', tradition: 'Islam' },
+  { id: '3', text: 'Atman is Brahman \u2014 the soul is the universe.', tradition: 'Hinduism' },
+  { id: '4', text: 'In the beginning was the Word, and the Word was God.', tradition: 'Christianity' },
+  { id: '5', text: 'The Tao that can be named is not the eternal Tao.', tradition: 'Taoism' },
+  { id: '6', text: 'Hear, O Israel, the Lord our God, the Lord is One.', tradition: 'Judaism' },
 ];
-
-// ─── Sacred corner points ──────────────────────────────────────────────────────
-function SacredCorner({ style }: { style?: object }) {
-  return (
-    <View style={[cornerStyles.dot, style]}>
-      <View style={cornerStyles.inner} />
-    </View>
-  );
-}
-const cornerStyles = StyleSheet.create({
-  dot: {
-    position: 'absolute',
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: 'rgba(212,175,55,0.8)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
-    zIndex: 10,
-  },
-  inner: {
-    width: 3,
-    height: 3,
-    borderRadius: 1.5,
-    backgroundColor: Colors.gold,
-  },
-});
 
 // ─── Golden Snow Shimmer ───────────────────────────────────────────────────────
 const SNOW_DEFS = [
@@ -248,9 +230,58 @@ function GoldenSnow({ w, h }: { w: number; h: number }) {
       </Animated.View>
       <View style={{ position: 'absolute', bottom: 16, left: 0, right: 0, alignItems: 'center' }}>
         <Text style={{ fontFamily: 'Montserrat_400Regular', fontSize: 9, color: 'rgba(212,175,55,0.55)', fontStyle: 'italic', letterSpacing: 1.5 }}>
-          ✦  Manifesting  ✦
+          Manifesting
         </Text>
       </View>
+    </View>
+  );
+}
+
+// ─── Mini shimmer for wisdom cards ──────────────────────────────────────────
+function MiniShimmer({ w, h }: { w: number; h: number }) {
+  const sweepX = useSharedValue(-1);
+
+  useEffect(() => {
+    sweepX.value = withRepeat(
+      withTiming(2, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
+      -1,
+      false,
+    );
+  }, [sweepX]);
+
+  const sweepStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: sweepX.value * w }],
+  }));
+
+  return (
+    <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]} pointerEvents="none">
+      <LinearGradient
+        colors={['#060F20', '#0A192F', '#0d2240']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {SNOW_DEFS.slice(0, 4).map((p, i) => (
+        <SnowFlake
+          key={i}
+          xAbs={p.xPct * w}
+          yAbs={p.yPct * h}
+          size={p.s * 0.7}
+          delay={p.d}
+          duration={p.dur}
+        />
+      ))}
+      <Animated.View
+        style={[{ position: 'absolute', top: 0, bottom: 0, width: 40, left: -40 }, sweepStyle]}
+        pointerEvents="none"
+      >
+        <LinearGradient
+          colors={['transparent', 'rgba(212,175,55,0.12)', 'rgba(212,175,55,0.20)', 'rgba(212,175,55,0.12)', 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={StyleSheet.absoluteFill}
+        />
+      </Animated.View>
     </View>
   );
 }
@@ -419,12 +450,6 @@ function AiTile({
         {/* Tile content */}
         {children}
 
-        {/* Sacred corner points */}
-        <SacredCorner style={{ top: 8, left: 8 }} />
-        <SacredCorner style={{ top: 8, right: 8 }} />
-        <SacredCorner style={{ bottom: 8, left: 8 }} />
-        <SacredCorner style={{ bottom: 8, right: 8 }} />
-
         {/* Top gold edge */}
         <LinearGradient
           colors={['transparent', 'rgba(212,175,55,0.7)', 'transparent']}
@@ -494,14 +519,14 @@ function HeroCard({ factText, isIT }: { factText: string; isIT: boolean }) {
         />
         <View style={heroStyles.bandBorderTop} />
         <View style={heroStyles.bandContent}>
-          <Text style={heroStyles.didYouKnow}>{isIT ? '✦ Lo Sapevi? ✦' : '✦ Did You Know? ✦'}</Text>
+          <Text style={heroStyles.didYouKnow}>{isIT ? 'Lo Sapevi?' : 'Did You Know?'}</Text>
           <Text style={heroStyles.factText} numberOfLines={3}>{factText}</Text>
         </View>
       </View>
 
       {/* Top label */}
       <View style={heroStyles.topLabel}>
-        <Text style={heroStyles.topLabelText}>{isIT ? 'SACRED MAGAZINE' : 'SACRED MAGAZINE'}</Text>
+        <Text style={heroStyles.topLabelText}>{'SACRED MAGAZINE'}</Text>
       </View>
     </AiTile>
   );
@@ -557,7 +582,7 @@ const heroStyles = StyleSheet.create({
   },
 });
 
-// ─── Comparison Tile ───────────────────────────────────────────────────────────
+// ─── Comparison Tile (pure AI art, no vector icons) ─────────────────────────
 function ComparisonTile({ isIT }: { isIT: boolean }) {
   const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
 
@@ -583,19 +608,19 @@ function ComparisonTile({ isIT }: { isIT: boolean }) {
         pointerEvents="none"
       />
       <View style={compStyles.content}>
-        <View style={compStyles.row}>
-          <View style={compStyles.iconBox}>
-            <Text style={compStyles.iconText}>⚖️</Text>
-          </View>
-          <View style={{ flex: 1 }}>
+        <View style={compStyles.glassPill}>
+          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={['rgba(10,25,47,0.5)', 'rgba(10,25,47,0.75)']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={compStyles.pillBorder} />
+          <View style={compStyles.pillInner}>
             <Text style={compStyles.label}>{isIT ? 'STRUMENTO DI CONFRONTO' : 'COMPARISON TOOL'}</Text>
             <Text style={compStyles.title}>{isIT ? 'Confronta le Tradizioni' : 'Compare Traditions'}</Text>
             <Text style={compStyles.sub} numberOfLines={1}>
               {isIT ? 'Scopri similitudini tra le vie sacre' : 'Discover similarities between sacred paths'}
             </Text>
-          </View>
-          <View style={compStyles.arrowBox}>
-            <Text style={compStyles.arrow}>→</Text>
           </View>
         </View>
       </View>
@@ -609,30 +634,32 @@ const compStyles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    padding: 16,
+    padding: 14,
   },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  iconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(212,175,55,0.15)',
+  glassPill: {
+    borderRadius: 14,
+    overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.4)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: 'rgba(212,175,55,0.25)',
   },
-  iconText: { fontSize: 22 },
+  pillBorder: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: 'rgba(212,175,55,0.4)',
+  },
+  pillInner: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
   label: {
     fontFamily: 'Montserrat_600SemiBold',
     fontSize: 9,
     color: Colors.gold,
     letterSpacing: 2,
-    marginBottom: 2,
+    marginBottom: 4,
   },
   title: {
     fontFamily: 'PlayfairDisplay_700Bold',
@@ -644,71 +671,13 @@ const compStyles = StyleSheet.create({
     fontFamily: 'Montserrat_400Regular',
     fontSize: 11,
     color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  arrowBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(212,175,55,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  arrow: {
-    fontFamily: 'Montserrat_700Bold',
-    fontSize: 16,
-    color: Colors.gold,
+    marginTop: 3,
   },
 });
 
-// ─── Sacred Map Tile ───────────────────────────────────────────────────────────
-const MAP_LIGHTS = [
-  { x: 0.18, y: 0.3 }, { x: 0.35, y: 0.45 }, { x: 0.55, y: 0.25 },
-  { x: 0.72, y: 0.55 }, { x: 0.28, y: 0.68 }, { x: 0.82, y: 0.38 },
-  { x: 0.45, y: 0.72 }, { x: 0.62, y: 0.62 },
-];
-
-function MapGlowPoints({ tileW, tileH, lit }: { tileW: number; tileH: number; lit: boolean }) {
-  return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {MAP_LIGHTS.map((p, i) => (
-        <Animated.View
-          key={i}
-          style={{
-            position: 'absolute',
-            left: p.x * tileW - 4,
-            top: p.y * tileH - 4,
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: Colors.gold,
-            shadowColor: Colors.gold,
-            shadowOffset: { width: 0, height: 0 },
-            shadowOpacity: lit ? 1 : 0,
-            shadowRadius: lit ? 8 : 0,
-            opacity: lit ? 1 : 0.25,
-          }}
-        />
-      ))}
-    </View>
-  );
-}
-
+// ─── Sacred Map Tile (pure AI art, no drawn map dots) ───────────────────────
 function SacredMapTile({ isIT }: { isIT: boolean }) {
   const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-  const [lit, setLit] = useState(false);
-
-  const handleIn = useCallback(() => {
-    onIn();
-    setLit(true);
-  }, [onIn]);
-
-  const handleOut = useCallback(() => {
-    onOut();
-    setLit(false);
-  }, [onOut]);
 
   return (
     <AiTile
@@ -720,8 +689,8 @@ function SacredMapTile({ isIT }: { isIT: boolean }) {
       glowStyle={glowStyle}
       scaleStyle={scaleStyle}
       overlayStyle={overlayStyle}
-      onIn={handleIn}
-      onOut={handleOut}
+      onIn={onIn}
+      onOut={onOut}
     >
       <LinearGradient
         colors={['transparent', 'rgba(5,14,31,0.85)']}
@@ -730,7 +699,6 @@ function SacredMapTile({ isIT }: { isIT: boolean }) {
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-      <MapGlowPoints tileW={HALF_W} tileH={200} lit={lit} />
       <View style={mapStyles.content}>
         <Text style={mapStyles.label}>{isIT ? 'LUOGHI SACRI' : 'SACRED MAP'}</Text>
         <Text style={mapStyles.title}>{isIT ? 'Mappa\nSacra' : 'Sacred\nMap'}</Text>
@@ -761,25 +729,9 @@ const mapStyles = StyleSheet.create({
   },
 });
 
-// ─── Daily Portal Tile (breathing animation) ───────────────────────────────────
+// ─── Daily Portal Tile (pure AI art, no drawn ring) ─────────────────────────
 function PortalTile({ isIT }: { isIT: boolean }) {
   const { glowStyle, scaleStyle, overlayStyle, onIn, onOut } = useTilePress();
-  const breathe = useSharedValue(1);
-
-  useEffect(() => {
-    breathe.value = withRepeat(
-      withSequence(
-        withTiming(1.04, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-        withTiming(1.0, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-      ),
-      -1,
-      false,
-    );
-  }, [breathe]);
-
-  const breatheStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: breathe.value }],
-  }));
 
   return (
     <AiTile
@@ -801,19 +753,6 @@ function PortalTile({ isIT }: { isIT: boolean }) {
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
-
-      {/* Breathing portal glow ring */}
-      <View style={portalStyles.ringWrapper} pointerEvents="none">
-        <Animated.View style={[portalStyles.ring, breatheStyle]}>
-          <LinearGradient
-            colors={['rgba(212,175,55,0.0)', 'rgba(212,175,55,0.35)', 'rgba(212,175,55,0.0)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
-      </View>
-
       <View style={portalStyles.content}>
         <Text style={portalStyles.label}>{isIT ? 'RIFLESSIONE AI' : 'AI REFLECTION'}</Text>
         <Text style={portalStyles.title}>{isIT ? 'Portale\nDivino' : 'Divine\nPortal'}</Text>
@@ -823,22 +762,6 @@ function PortalTile({ isIT }: { isIT: boolean }) {
 }
 
 const portalStyles = StyleSheet.create({
-  ringWrapper: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  ring: {
-    width: HALF_W * 0.75,
-    height: HALF_W * 0.75,
-    borderRadius: HALF_W * 0.375,
-    borderWidth: 1,
-    borderColor: 'rgba(212,175,55,0.35)',
-  },
   content: {
     position: 'absolute',
     bottom: 16,
@@ -860,12 +783,66 @@ const portalStyles = StyleSheet.create({
   },
 });
 
-// ─── Micro Wisdom Card ─────────────────────────────────────────────────────────
-interface WisdomItem { id: string; text: string; tradition: string; emoji: string }
+// ─── Micro Wisdom Card (AI-generated miniature backgrounds) ─────────────────
+interface WisdomItem { id: string; text: string; tradition: string }
 
 function MicroWisdomCard({ item }: { item: WisdomItem }) {
+  const [imgUrl, setImgUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const imgOpacity = useSharedValue(0);
+  const triggeredRef = useRef(false);
+  const generateRef = useRef<((p: { prompt: string; width: number; height: number }) => void) | null>(null);
+
   const glow = useSharedValue(0);
   const scale = useSharedValue(1);
+
+  const cacheKey = CACHE.wisdom(item.id);
+  const prompt = WISDOM_PROMPTS[item.id] || WISDOM_PROMPTS['1'];
+
+  const { generateImage } = useImageGeneration({
+    onSuccess: async (res) => {
+      const url = res.images?.[0];
+      if (url) {
+        try { await AsyncStorage.setItem(cacheKey, url); } catch { /* ignore */ }
+        setImgUrl(url);
+        imgOpacity.value = withTiming(1, { duration: 600, easing: Easing.out(Easing.cubic) });
+      }
+      setLoading(false);
+    },
+    onError: () => setLoading(false),
+  });
+
+  generateRef.current = generateImage;
+
+  useEffect(() => {
+    triggeredRef.current = false;
+    setImgUrl(null);
+    setLoading(true);
+    imgOpacity.value = 0;
+
+    AsyncStorage.getItem(cacheKey)
+      .then((cached) => {
+        if (cached) {
+          setImgUrl(cached);
+          imgOpacity.value = withTiming(1, { duration: 400 });
+          setLoading(false);
+        } else {
+          if (!triggeredRef.current && generateRef.current) {
+            triggeredRef.current = true;
+            generateRef.current({ prompt, width: 512, height: 512 });
+          }
+        }
+      })
+      .catch(() => {
+        if (!triggeredRef.current && generateRef.current) {
+          triggeredRef.current = true;
+          generateRef.current({ prompt, width: 512, height: 512 });
+        }
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cacheKey]);
+
+  const imgAnimStyle = useAnimatedStyle(() => ({ opacity: imgOpacity.value }));
 
   const cardStyle = useAnimatedStyle(() => ({
     borderColor: `rgba(212,175,55,${0.35 + glow.value * 0.65})`,
@@ -890,47 +867,56 @@ function MicroWisdomCard({ item }: { item: WisdomItem }) {
       style={{ marginRight: 12 }}
     >
       <Animated.View style={[wisdomStyles.card, cardStyle]}>
-        {/* Golden particles layer */}
-        <View style={StyleSheet.absoluteFill} pointerEvents="none">
-          {[
-            { l: 8, t: 8 }, { l: 90, t: 4 }, { l: 50, t: 20 }, { r: 10, t: 12 }, { l: 20, b: 10 }, { r: 14, b: 16 },
-          ].map((pos, i) => (
-            <View
-              key={i}
-              style={[
-                {
-                  position: 'absolute',
-                  width: 2.5,
-                  height: 2.5,
-                  borderRadius: 1.25,
-                  backgroundColor: Colors.gold,
-                  opacity: 0.25 + (i % 3) * 0.1,
-                  ...pos,
-                },
-              ]}
-            />
-          ))}
-        </View>
-
-        <BlurView intensity={18} tint="dark" style={StyleSheet.absoluteFill} />
+        {/* Dark gradient fallback */}
         <LinearGradient
-          colors={['rgba(10,25,47,0.78)', 'rgba(5,14,31,0.92)']}
+          colors={['#060F20', '#0A192F']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
 
-        <Text style={wisdomStyles.emoji}>{item.emoji}</Text>
-        <Text style={wisdomStyles.text} numberOfLines={4}>{item.text}</Text>
-        <View style={wisdomStyles.tradRow}>
-          <View style={wisdomStyles.tradBadge}>
-            <Text style={wisdomStyles.tradText}>{item.tradition}</Text>
+        {/* Loading shimmer */}
+        {loading && !imgUrl && <MiniShimmer w={WISDOM_CARD_W} h={210} />}
+
+        {/* AI-generated miniature background */}
+        {imgUrl && (
+          <Animated.View style={[StyleSheet.absoluteFill, imgAnimStyle]}>
+            <Image source={{ uri: imgUrl }} style={{ width: '100%', height: '100%' }} contentFit="cover" />
+          </Animated.View>
+        )}
+
+        {/* Dark overlay for text legibility */}
+        <LinearGradient
+          colors={['rgba(5,14,31,0.2)', 'rgba(5,14,31,0.55)', 'rgba(5,14,31,0.92)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {/* Content over AI art */}
+        <View style={wisdomStyles.contentArea}>
+          <Text style={wisdomStyles.text} numberOfLines={4}>{item.text}</Text>
+          <View style={wisdomStyles.tradRow}>
+            <View style={wisdomStyles.tradBadge}>
+              <BlurView intensity={15} tint="dark" style={StyleSheet.absoluteFill} />
+              <LinearGradient
+                colors={['rgba(10,25,47,0.5)', 'rgba(10,25,47,0.7)']}
+                style={StyleSheet.absoluteFill}
+              />
+              <Text style={wisdomStyles.tradText}>{item.tradition}</Text>
+            </View>
           </View>
         </View>
 
-        {/* Corner points */}
-        <SacredCorner style={{ top: 6, left: 6 }} />
-        <SacredCorner style={{ top: 6, right: 6 }} />
-        <SacredCorner style={{ bottom: 6, left: 6 }} />
-        <SacredCorner style={{ bottom: 6, right: 6 }} />
+        {/* Top gold edge */}
+        <LinearGradient
+          colors={['transparent', 'rgba(212,175,55,0.5)', 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={wisdomStyles.topEdge}
+          pointerEvents="none"
+        />
       </Animated.View>
     </TouchableOpacity>
   );
@@ -941,47 +927,56 @@ const WISDOM_CARD_W = 160;
 const wisdomStyles = StyleSheet.create({
   card: {
     width: WISDOM_CARD_W,
-    height: 190,
+    height: 210,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: 'rgba(212,175,55,0.35)',
     overflow: 'hidden',
-    padding: 14,
     shadowColor: Colors.gold,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.1,
     shadowRadius: 6,
     elevation: 5,
   },
-  emoji: {
-    fontSize: 22,
-    marginBottom: 8,
+  contentArea: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 14,
   },
   text: {
     fontFamily: 'PlayfairDisplay_400Regular',
     fontSize: 12,
     color: Colors.textPrimary,
     lineHeight: 18,
-    flex: 1,
     letterSpacing: 0.2,
+    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   tradRow: {
-    marginTop: 8,
+    marginTop: 10,
     alignItems: 'flex-start',
   },
   tradBadge: {
-    backgroundColor: 'rgba(212,175,55,0.12)',
     borderRadius: 6,
     borderWidth: 1,
     borderColor: 'rgba(212,175,55,0.35)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
   },
   tradText: {
     fontFamily: 'Montserrat_600SemiBold',
     fontSize: 9,
     color: Colors.gold,
     letterSpacing: 0.5,
+  },
+  topEdge: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
   },
 });
 
@@ -1035,13 +1030,13 @@ export default function ExploreScreen() {
         contentContainerStyle={styles.scroll}
       >
         {/* ── Section: Daily Fact Hero ── */}
-        <SectionTitle text={isIT ? '✦  SAGGEZZA DEL GIORNO  ✦' : '✦  DAILY WISDOM  ✦'} />
+        <SectionTitle text={isIT ? 'SAGGEZZA DEL GIORNO' : 'DAILY WISDOM'} />
         <View style={styles.padded}>
           <HeroCard factText={factText} isIT={isIT} />
         </View>
 
         {/* ── Section: Sacred Compass ── */}
-        <SectionTitle text={isIT ? '✦  BUSSOLA SACRA  ✦' : '✦  SACRED COMPASS  ✦'} />
+        <SectionTitle text={isIT ? 'BUSSOLA SACRA' : 'SACRED COMPASS'} />
         <View style={styles.padded}>
           <ComparisonTile isIT={isIT} />
           <View style={styles.halfRow}>
@@ -1051,7 +1046,7 @@ export default function ExploreScreen() {
         </View>
 
         {/* ── Section: Micro Wisdom ── */}
-        <SectionTitle text={isIT ? '✦  MICRO-SAGGEZZA  ✦' : '✦  MICRO-WISDOM  ✦'} />
+        <SectionTitle text={isIT ? 'MICRO-SAGGEZZA' : 'MICRO-WISDOM'} />
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
