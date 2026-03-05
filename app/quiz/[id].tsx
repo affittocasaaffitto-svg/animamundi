@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, memo } from 'react';
+import React, { useEffect, useState, useCallback, useRef, memo } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,7 @@ import {
   Dimensions,
   ScrollView,
 } from 'react-native';
-import { router, useLocalSearchParams, Redirect } from 'expo-router';
+import { router, useLocalSearchParams, Redirect, useFocusEffect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -329,6 +329,23 @@ export default function QuizQuestionScreen() {
 
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
+  const navigationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isMountedRef = useRef(true);
+
+  // Reset navigation lock when screen regains focus (fixes stuck state on back navigation)
+  useFocusEffect(
+    useCallback(() => {
+      isMountedRef.current = true;
+      setIsNavigating(false);
+      return () => {
+        isMountedRef.current = false;
+        if (navigationTimeoutRef.current) {
+          clearTimeout(navigationTimeoutRef.current);
+          navigationTimeoutRef.current = null;
+        }
+      };
+    }, [])
+  );
 
   const contentOpacity = useSharedValue(0);
   const contentTranslateY = useSharedValue(30);
@@ -339,6 +356,12 @@ export default function QuizQuestionScreen() {
 
     setSelectedOption(null);
     setIsNavigating(false);
+
+    // Clear any pending navigation timeout from previous question
+    if (navigationTimeoutRef.current) {
+      clearTimeout(navigationTimeoutRef.current);
+      navigationTimeoutRef.current = null;
+    }
 
     contentOpacity.value = 0;
     contentTranslateY.value = 30;
@@ -374,6 +397,7 @@ export default function QuizQuestionScreen() {
     async (optionIndex: number) => {
       if (isNavigating || !currentQuestion) return;
       setSelectedOption(optionIndex);
+      setIsNavigating(true);
 
       try {
         const stored = await AsyncStorage.getItem(QUIZ_PROGRESS_KEY);
@@ -385,39 +409,43 @@ export default function QuizQuestionScreen() {
         ];
         await AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers));
 
-        setIsNavigating(true);
-
-        setTimeout(async () => {
+        navigationTimeoutRef.current = setTimeout(() => {
+          if (!isMountedRef.current) return;
           try {
             if (questionNumber >= TOTAL_QUESTIONS) {
               setQuizResults(updatedAnswers);
-              try {
-                await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY);
-              } catch {
-                // ignore
-              }
-              router.push('/quiz/results');
+              AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+              router.replace('/quiz/results');
             } else {
-              router.push(`/quiz/${questionNumber + 1}`);
+              router.replace(`/quiz/${questionNumber + 1}` as never);
             }
           } catch {
-            setIsNavigating(false);
+            if (isMountedRef.current) {
+              setIsNavigating(false);
+            }
           }
         }, 420);
       } catch {
-        setIsNavigating(false);
+        if (isMountedRef.current) {
+          setIsNavigating(false);
+        }
       }
     },
     [currentQuestionId, currentQuestion, isNavigating, questionNumber, setQuizResults]
   );
 
   function handleBack() {
+    // Clear any pending navigation
+    if (navigationTimeoutRef.current) {
+      clearTimeout(navigationTimeoutRef.current);
+      navigationTimeoutRef.current = null;
+    }
+    setIsNavigating(false);
+
     if (questionNumber <= 1) {
       router.replace('/quiz');
-    } else if (router.canGoBack()) {
-      router.back();
     } else {
-      router.replace('/quiz');
+      router.replace(`/quiz/${questionNumber - 1}` as never);
     }
   }
 

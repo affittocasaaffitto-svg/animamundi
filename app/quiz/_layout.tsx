@@ -7,8 +7,8 @@ export default function QuizLayout() {
       initialRouteName="index"
     >
       <Stack.Screen name="index" />
-      <Stack.Screen name="[id]" />
-      <Stack.Screen name="results" />
+      <Stack.Screen name="[id]" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="results" options={{ gestureEnabled: false }} />
     </Stack>
   );
 }

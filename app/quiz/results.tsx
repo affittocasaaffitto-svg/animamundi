@@ -7,10 +7,12 @@ import {
   ScrollView,
   Share,
   Animated,
+  ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import SacredBackground from '@/components/SacredBackground';
 import GlassCard from '@/components/GlassCard';
 import AffinityChart from '@/components/AffinityChart';
@@ -18,7 +20,8 @@ import { Colors } from '@/constants/colors';
 import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import { religions } from '@/constants/religions';
-import { ReligionId } from '@/types';
+import { ReligionId, QuizAnswer } from '@/types';
+import { TOTAL_QUESTIONS } from '@/constants/quiz';
 
 function useCountUp(target: number, duration: number, started: boolean) {
   const [value, setValue] = useState(0);
@@ -49,7 +52,8 @@ function useCountUp(target: number, duration: number, started: boolean) {
 export default function QuizResultsScreen() {
   const insets = useSafeAreaInsets();
   const { isIT } = useLanguage();
-  const { quizCompleted, topMatch, affinities, resetQuiz } = useApp();
+  const { quizCompleted, topMatch, affinities, resetQuiz, setQuizResults } = useApp();
+  const [isReady, setIsReady] = useState(false);
 
   // Animation refs
   const titleOpacity = useRef(new Animated.Value(0)).current;
@@ -67,11 +71,64 @@ export default function QuizResultsScreen() {
   const topPercentage = topAffinity?.percentage ?? 0;
   const countedPercentage = useCountUp(topPercentage, 1200, countStarted);
 
+  // Ensure quiz data is available — context may not have updated yet due to batching
   useEffect(() => {
-    if (!quizCompleted) {
-      router.replace('/quiz');
-      return;
+    let cancelled = false;
+
+    async function ensureQuizData() {
+      if (quizCompleted && topMatch) {
+        setIsReady(true);
+        return;
+      }
+
+      // Context might not have updated yet — check AsyncStorage as backup
+      try {
+        const storedAnswers = await AsyncStorage.getItem('anima_quiz_answers');
+        if (storedAnswers && !cancelled) {
+          const answers: QuizAnswer[] = JSON.parse(storedAnswers);
+          if (answers.length >= TOTAL_QUESTIONS) {
+            setQuizResults(answers);
+            setIsReady(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // Also check progress key (answers may have been set there before transfer)
+      try {
+        const storedProgress = await AsyncStorage.getItem('anima_quiz_progress');
+        if (storedProgress && !cancelled) {
+          const answers: QuizAnswer[] = JSON.parse(storedProgress);
+          if (answers.length >= TOTAL_QUESTIONS) {
+            setQuizResults(answers);
+            // Clean up progress key since quiz is complete
+            AsyncStorage.removeItem('anima_quiz_progress').catch(() => {});
+            setIsReady(true);
+            return;
+          }
+        }
+      } catch {
+        // ignore
+      }
+
+      // Wait a moment for context to catch up, then redirect if still not ready
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      if (!cancelled) {
+        router.replace('/quiz');
+      }
     }
+
+    ensureQuizData();
+    return () => {
+      cancelled = true;
+    };
+  }, [quizCompleted, topMatch, setQuizResults]);
+
+  // Start animations once data is ready
+  useEffect(() => {
+    if (!isReady || !quizCompleted) return;
 
     const sequence = Animated.sequence([
       Animated.parallel([
@@ -103,7 +160,7 @@ export default function QuizResultsScreen() {
         Animated.timing(glowAnim, { toValue: 0.5, duration: 1800, useNativeDriver: true }),
       ])
     ).start();
-  }, [quizCompleted]);
+  }, [isReady, quizCompleted]);
 
   async function handleShare() {
     if (!topMatch) return;
@@ -130,8 +187,25 @@ export default function QuizResultsScreen() {
     router.replace('/quiz');
   }
 
-  if (!quizCompleted || !topMatch) {
-    return null;
+  if (!isReady || !quizCompleted || !topMatch) {
+    return (
+      <SacredBackground colors={['#0f0c29', '#1a0533', '#0A192F']}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.gold} />
+          <Text
+            style={{
+              fontFamily: 'Montserrat_400Regular',
+              fontSize: 14,
+              color: Colors.textSecondary,
+              marginTop: 16,
+              textAlign: 'center',
+            }}
+          >
+            {isIT ? 'Calcolo dei risultati...' : 'Calculating results...'}
+          </Text>
+        </View>
+      </SacredBackground>
+    );
   }
 
   const religion = religions[topMatch as ReligionId];
