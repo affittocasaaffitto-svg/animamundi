@@ -28,6 +28,8 @@ import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import { QuizAnswer } from '@/types';
 import GoldenParticles from '@/components/GoldenParticles';
+import QuizThematicImage from '@/components/QuizThematicImage';
+import { QUIZ_IMAGE_PROMPTS } from '@/constants/quizImagePrompts';
 
 const { width, height } = Dimensions.get('window');
 const QUIZ_PROGRESS_KEY = 'anima_quiz_progress';
@@ -302,8 +304,7 @@ export default function QuizQuestionScreen() {
 
   const contentOpacity = useSharedValue(0);
   const contentTranslateY = useSharedValue(30);
-  const iconScale = useSharedValue(0.7);
-  const iconGlow = useSharedValue(0);
+  const iconScale = useSharedValue(0.92);
 
   useEffect(() => {
     setSelectedOption(null);
@@ -311,13 +312,11 @@ export default function QuizQuestionScreen() {
 
     contentOpacity.value = 0;
     contentTranslateY.value = 30;
-    iconScale.value = 0.7;
-    iconGlow.value = 0;
+    iconScale.value = 0.92;
 
     contentOpacity.value = withTiming(1, { duration: 450, easing: Easing.out(Easing.cubic) });
     contentTranslateY.value = withTiming(0, { duration: 450, easing: Easing.out(Easing.cubic) });
-    iconScale.value = withSpring(1, { damping: 12, stiffness: 180 });
-    iconGlow.value = withTiming(1, { duration: 600 });
+    iconScale.value = withSpring(1, { damping: 14, stiffness: 160 });
 
     AsyncStorage.getItem(QUIZ_PROGRESS_KEY)
       .then((stored) => {
@@ -330,7 +329,7 @@ export default function QuizQuestionScreen() {
         }
       })
       .catch(() => {});
-  }, [questionIndex, currentQuestion.id, contentOpacity, contentTranslateY, iconScale, iconGlow]);
+  }, [questionIndex, currentQuestion.id, contentOpacity, contentTranslateY, iconScale]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: contentOpacity.value,
@@ -339,10 +338,6 @@ export default function QuizQuestionScreen() {
 
   const iconStyle = useAnimatedStyle(() => ({
     transform: [{ scale: iconScale.value }],
-  }));
-
-  const iconGlowStyle = useAnimatedStyle(() => ({
-    opacity: iconGlow.value,
   }));
 
   const handleOptionSelect = useCallback(
@@ -508,21 +503,13 @@ export default function QuizQuestionScreen() {
         showsVerticalScrollIndicator={false}
       >
         <Animated.View style={[styles.questionBlock, contentStyle]}>
-          {/* Question Icon with glow */}
-          <Animated.View style={[styles.iconWrapper, iconStyle]}>
-            <Animated.View style={[styles.iconGlowOuter, iconGlowStyle]}>
-              <LinearGradient
-                colors={['rgba(212,175,55,0.18)', 'transparent']}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
-            <Animated.View style={[styles.iconGlowInner, iconGlowStyle]}>
-              <LinearGradient
-                colors={['rgba(212,175,55,0.12)', 'transparent']}
-                style={StyleSheet.absoluteFill}
-              />
-            </Animated.View>
-            <Text style={styles.questionIcon}>{currentQuestion.iconEmoji}</Text>
+          {/* AI-Generated Thematic Image */}
+          <Animated.View style={[styles.thematicImageWrapper, iconStyle]}>
+            <QuizThematicImage
+              questionId={currentQuestion.id}
+              prompt={QUIZ_IMAGE_PROMPTS[currentQuestion.id] ?? `Spiritual mystical scene for question ${currentQuestion.id}, navy blue and gold, ${currentQuestion.textEN}`}
+              fallbackEmoji={currentQuestion.iconEmoji}
+            />
           </Animated.View>
 
           {/* Golden divider */}
@@ -679,31 +666,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
   },
-  // ── Icon ──
-  iconWrapper: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
-    position: 'relative',
-  },
-  iconGlowOuter: {
-    position: 'absolute',
-    width: 130,
-    height: 130,
-    borderRadius: 65,
-    overflow: 'hidden',
-  },
-  iconGlowInner: {
-    position: 'absolute',
-    width: 95,
-    height: 95,
-    borderRadius: 48,
-    overflow: 'hidden',
-  },
-  questionIcon: {
-    fontSize: 80,
-    textAlign: 'center',
-    lineHeight: 96,
+  // ── Thematic Image ──
+  thematicImageWrapper: {
+    width: '100%',
+    marginBottom: 4,
   },
   iconDivider: {
     width: '60%',
