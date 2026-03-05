@@ -54,6 +54,7 @@ export default function QuizResultsScreen() {
   const { isIT } = useLanguage();
   const { quizCompleted, topMatch, affinities, resetQuiz, setQuizResults } = useApp();
   const [isReady, setIsReady] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   // Animation refs
   const titleOpacity = useRef(new Animated.Value(0)).current;
@@ -71,17 +72,21 @@ export default function QuizResultsScreen() {
   const topPercentage = topAffinity?.percentage ?? 0;
   const countedPercentage = useCountUp(topPercentage, 1200, countStarted);
 
-  // Ensure quiz data is available — context may not have updated yet due to batching
+  // Ensure quiz data is available — retries with increasing delays instead of
+  // a single timeout that redirects the user away prematurely.
   useEffect(() => {
     let cancelled = false;
+    let attempt = 0;
+    const MAX_ATTEMPTS = 8;
 
-    async function ensureQuizData() {
+    async function ensureQuizData(): Promise<void> {
+      // 1. Context already has the data
       if (quizCompleted && topMatch) {
-        setIsReady(true);
+        if (!cancelled) setIsReady(true);
         return;
       }
 
-      // Context might not have updated yet — check AsyncStorage as backup
+      // 2. Try AsyncStorage — quiz answers key
       try {
         const storedAnswers = await AsyncStorage.getItem('anima_quiz_answers');
         if (storedAnswers && !cancelled) {
@@ -96,14 +101,13 @@ export default function QuizResultsScreen() {
         // ignore
       }
 
-      // Also check progress key (answers may have been set there before transfer)
+      // 3. Try AsyncStorage — progress key (answers may still be here)
       try {
         const storedProgress = await AsyncStorage.getItem('anima_quiz_progress');
         if (storedProgress && !cancelled) {
           const answers: QuizAnswer[] = JSON.parse(storedProgress);
           if (answers.length >= TOTAL_QUESTIONS) {
             setQuizResults(answers);
-            // Clean up progress key since quiz is complete
             AsyncStorage.removeItem('anima_quiz_progress').catch(() => {});
             setIsReady(true);
             return;
@@ -113,10 +117,16 @@ export default function QuizResultsScreen() {
         // ignore
       }
 
-      // Wait a moment for context to catch up, then redirect if still not ready
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      // 4. Retry with increasing back-off (200ms, 400ms, 600ms, ...)
+      if (attempt < MAX_ATTEMPTS && !cancelled) {
+        attempt++;
+        await new Promise<void>((resolve) => setTimeout(resolve, 200 * attempt));
+        return ensureQuizData();
+      }
+
+      // 5. All retries exhausted — show fallback UI (NOT a redirect)
       if (!cancelled) {
-        router.replace('/quiz');
+        setLoadFailed(true);
       }
     }
 
@@ -190,19 +200,71 @@ export default function QuizResultsScreen() {
   if (!isReady || !quizCompleted || !topMatch) {
     return (
       <SacredBackground colors={['#0f0c29', '#1a0533', '#0A192F']}>
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color={Colors.gold} />
-          <Text
-            style={{
-              fontFamily: 'Montserrat_400Regular',
-              fontSize: 14,
-              color: Colors.textSecondary,
-              marginTop: 16,
-              textAlign: 'center',
-            }}
-          >
-            {isIT ? 'Calcolo dei risultati...' : 'Calculating results...'}
-          </Text>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }}>
+          {loadFailed ? (
+            <>
+              <Text
+                style={{
+                  fontFamily: 'PlayfairDisplay_700Bold',
+                  fontSize: 20,
+                  color: Colors.textPrimary,
+                  textAlign: 'center',
+                  marginBottom: 8,
+                }}
+              >
+                {isIT ? 'Risultati non disponibili' : 'Results unavailable'}
+              </Text>
+              <Text
+                style={{
+                  fontFamily: 'Montserrat_400Regular',
+                  fontSize: 14,
+                  color: Colors.textSecondary,
+                  textAlign: 'center',
+                  marginBottom: 24,
+                }}
+              >
+                {isIT
+                  ? 'Completa il quiz per vedere i tuoi risultati.'
+                  : 'Complete the quiz to see your results.'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => router.replace('/quiz')}
+                activeOpacity={0.8}
+                style={{
+                  paddingVertical: 14,
+                  paddingHorizontal: 28,
+                  borderRadius: 50,
+                  borderWidth: 1.5,
+                  borderColor: Colors.gold,
+                }}
+              >
+                <Text
+                  style={{
+                    fontFamily: 'Montserrat_600SemiBold',
+                    fontSize: 16,
+                    color: Colors.gold,
+                  }}
+                >
+                  {isIT ? 'Torna al Quiz' : 'Back to Quiz'}
+                </Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <ActivityIndicator size="large" color={Colors.gold} />
+              <Text
+                style={{
+                  fontFamily: 'Montserrat_400Regular',
+                  fontSize: 14,
+                  color: Colors.textSecondary,
+                  marginTop: 16,
+                  textAlign: 'center',
+                }}
+              >
+                {isIT ? 'Calcolo dei risultati...' : 'Calculating results...'}
+              </Text>
+            </>
+          )}
         </View>
       </SacredBackground>
     );

@@ -7,7 +7,7 @@ import {
   Dimensions,
   ScrollView,
 } from 'react-native';
-import { router, useLocalSearchParams, Redirect, useFocusEffect } from 'expo-router';
+import { router, useLocalSearchParams, Redirect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -321,36 +321,40 @@ export default function QuizQuestionScreen() {
   const insets = useSafeAreaInsets();
   const { isIT } = useLanguage();
   const { setQuizResults } = useApp();
+  const scrollRef = useRef<ScrollView>(null);
 
-  const questionIndex = Math.max(0, parseInt(id ?? '1', 10) - 1);
+  // ── State-based question progression ──────────────────────────────────────
+  // URL param sets the initial question only. All subsequent transitions
+  // update internal state — no router.replace between questions.
+  const startIndex = useRef(Math.max(0, parseInt(id ?? '1', 10) - 1)).current;
+  const [questionIndex, setQuestionIndex] = useState(startIndex);
   const questionNumber = questionIndex + 1;
   const currentQuestion = quizQuestions[questionIndex];
   const currentQuestionId = currentQuestion?.id ?? -1;
 
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [isNavigating, setIsNavigating] = useState(false);
-  // Synchronous ref lock — not affected by focus/blur events, prevents double-tap
-  const isNavigatingRef = useRef(false);
+  // Synchronous ref lock prevents double-tap; state drives UI disabled prop
+  const lockRef = useRef(false);
+  const [optionsDisabled, setOptionsDisabled] = useState(false);
 
-  // Reset navigation lock when screen regains focus (e.g. back navigation)
-  useFocusEffect(
-    useCallback(() => {
-      isNavigatingRef.current = false;
-      setIsNavigating(false);
-    }, [])
-  );
-
+  // ── Animations ────────────────────────────────────────────────────────────
   const contentOpacity = useSharedValue(0);
   const contentTranslateY = useSharedValue(30);
   const iconScale = useSharedValue(0.92);
 
+  // Reset + animate in whenever questionIndex changes
   useEffect(() => {
     if (currentQuestionId < 0) return;
 
-    isNavigatingRef.current = false;
+    // Reset locks and selection for the new question
+    lockRef.current = false;
+    setOptionsDisabled(false);
     setSelectedOption(null);
-    setIsNavigating(false);
 
+    // Scroll to top for the new question
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+
+    // Start entrance animation
     contentOpacity.value = 0;
     contentTranslateY.value = 30;
     iconScale.value = 0.92;
@@ -359,6 +363,7 @@ export default function QuizQuestionScreen() {
     contentTranslateY.value = withTiming(0, { duration: 450, easing: Easing.out(Easing.cubic) });
     iconScale.value = withSpring(1, { damping: 14, stiffness: 160 });
 
+    // Load any previously saved answer for this question
     AsyncStorage.getItem(QUIZ_PROGRESS_KEY)
       .then((stored) => {
         if (stored) {
@@ -381,15 +386,17 @@ export default function QuizQuestionScreen() {
     transform: [{ scale: iconScale.value }],
   }));
 
+  // ── Option Selection Handler ──────────────────────────────────────────────
   const handleOptionSelect = useCallback(
     async (optionIndex: number) => {
-      // Use ref for synchronous lock — prevents double-tap and is not cleared by focus events
-      if (isNavigatingRef.current || !currentQuestion) return;
-      isNavigatingRef.current = true;
+      // Synchronous double-tap guard
+      if (lockRef.current || !currentQuestion) return;
+      lockRef.current = true;
+      setOptionsDisabled(true);
       setSelectedOption(optionIndex);
-      setIsNavigating(true);
 
       try {
+        // Persist the answer
         const stored = await AsyncStorage.getItem(QUIZ_PROGRESS_KEY);
         const existingAnswers: QuizAnswer[] = stored ? JSON.parse(stored) : [];
         const filtered = existingAnswers.filter((a) => a.questionId !== currentQuestionId);
@@ -399,38 +406,75 @@ export default function QuizQuestionScreen() {
         ];
         await AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers));
 
-        // Brief visual-feedback delay, then navigate unconditionally
-        setTimeout(() => {
-          if (questionNumber >= TOTAL_QUESTIONS) {
-            setQuizResults(updatedAnswers);
-            AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+        // Visual feedback pause — gold glow shows on the selected card
+        await new Promise<void>((resolve) => setTimeout(resolve, 420));
+
+        if (questionNumber >= TOTAL_QUESTIONS) {
+          // ── Quiz complete ──
+          // Save results to context (state + AsyncStorage)
+          setQuizResults(updatedAnswers);
+          // Clean up progress key
+          await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+          // Small delay to let React commit the context state update
+          setTimeout(() => {
             router.replace('/quiz/results');
-          } else {
-            router.replace(`/quiz/${questionNumber + 1}` as never);
-          }
-        }, 420);
+          }, 80);
+        } else {
+          // ── Advance to next question ──
+          // Fade out current content
+          contentOpacity.value = withTiming(0, {
+            duration: 200,
+            easing: Easing.in(Easing.cubic),
+          });
+          contentTranslateY.value = withTiming(-20, {
+            duration: 200,
+            easing: Easing.in(Easing.cubic),
+          });
+
+          // After fade-out completes, update state → useEffect handles the rest
+          setTimeout(() => {
+            setQuestionIndex((prev) => prev + 1);
+          }, 220);
+        }
       } catch {
-        // Storage error — unlock so the user can try again
-        isNavigatingRef.current = false;
-        setIsNavigating(false);
+        // Storage error — unlock so the user can retry
+        lockRef.current = false;
+        setOptionsDisabled(false);
       }
     },
-    [currentQuestionId, currentQuestion, questionNumber, setQuizResults]
+    [currentQuestionId, currentQuestion, questionNumber, setQuizResults, contentOpacity, contentTranslateY]
   );
 
-  function handleBack() {
-    isNavigatingRef.current = false;
-    setIsNavigating(false);
+  // ── Back Navigation ───────────────────────────────────────────────────────
+  const handleBack = useCallback(() => {
+    if (lockRef.current) return;
 
-    if (questionNumber <= 1) {
+    if (questionIndex <= 0) {
       router.replace('/quiz');
-    } else {
-      router.replace(`/quiz/${questionNumber - 1}` as never);
+      return;
     }
-  }
 
+    lockRef.current = true;
+    setOptionsDisabled(true);
+
+    // Fade out with reverse direction (slide down)
+    contentOpacity.value = withTiming(0, {
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+    });
+    contentTranslateY.value = withTiming(20, {
+      duration: 180,
+      easing: Easing.in(Easing.cubic),
+    });
+
+    setTimeout(() => {
+      setQuestionIndex((prev) => prev - 1);
+      // useEffect resets lockRef and optionsDisabled
+    }, 200);
+  }, [questionIndex, contentOpacity, contentTranslateY]);
+
+  // ── Invalid question guard ────────────────────────────────────────────────
   if (!currentQuestion) {
-    // Invalid question index — redirect back to quiz start
     return <Redirect href="/quiz" />;
   }
 
@@ -541,6 +585,7 @@ export default function QuizQuestionScreen() {
 
       {/* ── Scroll Content ── */}
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: insets.bottom + 32 },
@@ -585,12 +630,12 @@ export default function QuizQuestionScreen() {
           <View style={styles.optionsContainer}>
             {currentQuestion.options.map((option, index) => (
               <OptionCard
-                key={index}
+                key={`q${questionIndex}-opt${index}`}
                 letter={OPTION_LETTERS[index]}
                 text={isIT ? option.textIT : option.textEN}
                 selected={selectedOption === index}
                 onPress={() => handleOptionSelect(index)}
-                disabled={isNavigating}
+                disabled={optionsDisabled}
               />
             ))}
           </View>
