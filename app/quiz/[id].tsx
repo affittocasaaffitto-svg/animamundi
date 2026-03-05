@@ -472,27 +472,32 @@ export default function QuizQuestionScreen() {
         if (hasNavigatedRef.current) return;
         hasNavigatedRef.current = true;
 
-        // Save final answers to both AsyncStorage keys for the results screen
         const finalAnswers = answersRef.current;
-        setQuizResults(finalAnswers);
 
-        // Also persist directly so results screen can find them via retry
-        AsyncStorage.setItem('anima_quiz_answers', JSON.stringify(finalAnswers)).catch(() => {});
-
-        // Clean up progress key
-        AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
-
-        // Navigate — use replace so user can't go "back" into the quiz
-        try {
-          router.replace('/quiz/results');
-        } catch {
-          // Absolute fallback
+        // CRITICAL: Persist to AsyncStorage BEFORE navigation so the results
+        // screen can always find the data, even if context hasn't propagated yet.
+        (async () => {
           try {
-            router.push('/quiz/results');
+            await AsyncStorage.setItem('anima_quiz_answers', JSON.stringify(finalAnswers));
+            await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY);
           } catch {
-            // If router fails entirely, at least the data is saved
+            // Best-effort — context will still have the data
           }
-        }
+
+          // Update context (state update is batched, may not propagate instantly)
+          setQuizResults(finalAnswers);
+
+          // Navigate — use replace so user can't go "back" into the quiz
+          try {
+            router.replace('/quiz/results');
+          } catch {
+            try {
+              router.push('/quiz/results');
+            } catch {
+              // If router fails entirely, at least the data is saved
+            }
+          }
+        })();
       } else {
         // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
         // NOT LAST → fade out then advance index

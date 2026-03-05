@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, memo, useCallback } from 'react';
+import React, { useEffect, memo, useCallback } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { BlurView } from 'expo-blur';
@@ -8,12 +8,8 @@ import Animated, {
   useAnimatedStyle,
   withTiming,
   withSpring,
-  withRepeat,
-  withSequence,
   Easing,
 } from 'react-native-reanimated';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useImageGeneration } from '@fastshot/ai';
 import { Colors, RELIGION_COLORS } from '@/constants/colors';
 import { religions, RELIGION_NAMES_IT, RELIGION_NAMES_EN } from '@/constants/religions';
 import type { ReligionId } from '@/types';
@@ -21,72 +17,26 @@ import type { ReligionId } from '@/types';
 const { width } = Dimensions.get('window');
 export const GALLERY_CARD_WIDTH = (width - 48) / 2;
 export const GALLERY_CARD_HEIGHT = 220;
-const RELIGION_IMAGE_CACHE_PREFIX = 'anima_religion_img_v2_';
+
+// ─── Static curated images — zero credit consumption ─────────────────────────
+const RELIGION_STATIC_IMAGES: Record<ReligionId, number> = {
+  christianity: require('@/assets/religions/christianity.jpg'),
+  islam: require('@/assets/religions/islam.jpg'),
+  hinduism: require('@/assets/religions/hinduism.jpg'),
+  buddhism: require('@/assets/religions/buddhism.jpg'),
+  judaism: require('@/assets/religions/judaism.jpg'),
+  sikhism: require('@/assets/religions/sikhism.jpg'),
+  taoism: require('@/assets/religions/taoism.jpg'),
+  shintoism: require('@/assets/religions/shintoism.jpg'),
+  zoroastrianism: require('@/assets/religions/zoroastrianism.jpg'),
+  animism: require('@/assets/religions/animism.jpg'),
+};
 
 // ─── Sacred Corner Decoration ─────────────────────────────────────────────────
 function SacredCorner({ style }: { style?: object }) {
   return (
     <View style={[galleryStyles.sacredCorner, style]}>
       <View style={galleryStyles.sacredCornerInner} />
-    </View>
-  );
-}
-
-// ─── Loading Shimmer ──────────────────────────────────────────────────────────
-function GalleryLoadingShimmer({ symbol }: { symbol: string }) {
-  const shimmerX = useSharedValue(-1);
-  const pulseOpacity = useSharedValue(0.3);
-
-  useEffect(() => {
-    shimmerX.value = withRepeat(
-      withTiming(2, { duration: 2000, easing: Easing.inOut(Easing.sin) }),
-      -1,
-      false
-    );
-    pulseOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0.65, { duration: 1000, easing: Easing.inOut(Easing.sin) }),
-        withTiming(0.25, { duration: 1000, easing: Easing.inOut(Easing.sin) })
-      ),
-      -1,
-      false
-    );
-  }, [shimmerX, pulseOpacity]);
-
-  const shimmerStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: shimmerX.value * GALLERY_CARD_WIDTH }],
-  }));
-
-  const symbolStyle = useAnimatedStyle(() => ({
-    opacity: pulseOpacity.value,
-  }));
-
-  return (
-    <View style={StyleSheet.absoluteFill}>
-      <LinearGradient
-        colors={['#060F20', '#0A192F', '#0d2240']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={StyleSheet.absoluteFill}
-      />
-      <Animated.Text style={[galleryStyles.shimmerSymbol, symbolStyle]}>{symbol}</Animated.Text>
-      <Animated.View style={[galleryStyles.shimmerSweep, shimmerStyle]}>
-        <LinearGradient
-          colors={[
-            'transparent',
-            'rgba(212,175,55,0.08)',
-            'rgba(212,175,55,0.15)',
-            'rgba(212,175,55,0.08)',
-            'transparent',
-          ]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={StyleSheet.absoluteFill}
-        />
-      </Animated.View>
-      <View style={galleryStyles.shimmerLabel}>
-        <Text style={galleryStyles.shimmerLabelText}>✦ Manifesting ✦</Text>
-      </View>
     </View>
   );
 }
@@ -99,9 +49,6 @@ interface ReligionGalleryCardProps {
 }
 
 function ReligionGalleryCard({ religionId, isIT, onPress }: ReligionGalleryCardProps) {
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
-  const [isLoadingImg, setIsLoadingImg] = useState(true);
-
   const religion = religions[religionId];
   const accentColor = RELIGION_COLORS[religionId];
   const name = isIT ? RELIGION_NAMES_IT[religionId] : RELIGION_NAMES_EN[religionId];
@@ -110,63 +57,12 @@ function ReligionGalleryCard({ religionId, isIT, onPress }: ReligionGalleryCardP
   const borderGlow = useSharedValue(0);
   const cardScale = useSharedValue(1);
 
-  const generateImageRef = useRef<typeof generateImage | null>(null);
-  const hasTriggeredRef = useRef(false);
-
-  const prompt = `Sacred architecture or mystical symbol ${name}, Navy and Gold style, ethereal light, 8k details, luxurious atmosphere, sacred spiritual site, ancient golden sanctum, deep navy blue background, radiant golden glow, ultra detailed`;
-
-  const { generateImage } = useImageGeneration({
-    onSuccess: async (response) => {
-      const url = response.images?.[0];
-      if (url) {
-        try {
-          await AsyncStorage.setItem(`${RELIGION_IMAGE_CACHE_PREFIX}${religionId}`, url);
-        } catch {
-          // ignore cache write failure
-        }
-        setImageUrl(url);
-        imageOpacity.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
-        setIsLoadingImg(false);
-      } else {
-        setIsLoadingImg(false);
-      }
-    },
-    onError: () => {
-      setIsLoadingImg(false);
-    },
-  });
-
-  generateImageRef.current = generateImage;
+  // Static image — pre-bundled, no network/generation required
+  const staticImage = RELIGION_STATIC_IMAGES[religionId];
 
   useEffect(() => {
-    hasTriggeredRef.current = false;
-    setImageUrl(null);
-    setIsLoadingImg(true);
-    imageOpacity.value = 0;
-
-    const cacheKey = `${RELIGION_IMAGE_CACHE_PREFIX}${religionId}`;
-
-    AsyncStorage.getItem(cacheKey)
-      .then((cached) => {
-        if (cached) {
-          setImageUrl(cached);
-          imageOpacity.value = withTiming(1, { duration: 400 });
-          setIsLoadingImg(false);
-        } else {
-          if (!hasTriggeredRef.current && generateImageRef.current) {
-            hasTriggeredRef.current = true;
-            generateImageRef.current({ prompt, width: 768, height: 512 });
-          }
-        }
-      })
-      .catch(() => {
-        if (!hasTriggeredRef.current && generateImageRef.current) {
-          hasTriggeredRef.current = true;
-          generateImageRef.current({ prompt, width: 768, height: 512 });
-        }
-      });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [religionId]);
+    imageOpacity.value = withTiming(1, { duration: 500, easing: Easing.out(Easing.cubic) });
+  }, [religionId, imageOpacity]);
 
   const imageAnimStyle = useAnimatedStyle(() => ({
     opacity: imageOpacity.value,
@@ -218,22 +114,15 @@ function ReligionGalleryCard({ religionId, isIT, onPress }: ReligionGalleryCardP
           style={StyleSheet.absoluteFill}
         />
 
-        {/* Loading shimmer */}
-        {isLoadingImg && !imageUrl && (
-          <GalleryLoadingShimmer symbol={religion.symbol} />
-        )}
-
-        {/* AI Generated Image */}
-        {imageUrl && (
-          <Animated.View style={[StyleSheet.absoluteFill, imageAnimStyle]}>
-            <Image
-              source={{ uri: imageUrl }}
-              style={galleryStyles.cardImage}
-              contentFit="cover"
-              transition={500}
-            />
-          </Animated.View>
-        )}
+        {/* Static curated image */}
+        <Animated.View style={[StyleSheet.absoluteFill, imageAnimStyle]}>
+          <Image
+            source={staticImage}
+            style={galleryStyles.cardImage}
+            contentFit="cover"
+            transition={400}
+          />
+        </Animated.View>
 
         {/* Deep gradient overlay for text legibility */}
         <LinearGradient
@@ -383,35 +272,6 @@ const galleryStyles = StyleSheet.create({
   cornerTR: { top: 8, right: 8 },
   cornerBL: { bottom: 56, left: 8 },
   cornerBR: { bottom: 56, right: 8 },
-  // ── Shimmer ──
-  shimmerSymbol: {
-    position: 'absolute',
-    alignSelf: 'center',
-    top: GALLERY_CARD_HEIGHT / 2 - 36,
-    fontSize: 52,
-    opacity: 0.4,
-  },
-  shimmerSweep: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 80,
-    left: -80,
-  },
-  shimmerLabel: {
-    position: 'absolute',
-    bottom: 60,
-    left: 0,
-    right: 0,
-    alignItems: 'center',
-  },
-  shimmerLabelText: {
-    fontFamily: 'Montserrat_400Regular',
-    fontSize: 9,
-    color: 'rgba(212,175,55,0.5)',
-    fontStyle: 'italic',
-    letterSpacing: 0.5,
-  },
   // ── Decorative ──
   topEdgeLine: {
     position: 'absolute',

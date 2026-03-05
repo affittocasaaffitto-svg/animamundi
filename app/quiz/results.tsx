@@ -20,8 +20,8 @@ import { Colors } from '@/constants/colors';
 import { useLanguage } from '@/context/LanguageContext';
 import { useApp } from '@/context/AppContext';
 import { religions } from '@/constants/religions';
-import { ReligionId, QuizAnswer } from '@/types';
-import { TOTAL_QUESTIONS } from '@/constants/quiz';
+import { ReligionId, QuizAnswer, ReligionAffinity } from '@/types';
+import { TOTAL_QUESTIONS, calculateAffinities } from '@/constants/quiz';
 
 function useCountUp(target: number, duration: number, started: boolean) {
   const [value, setValue] = useState(0);
@@ -56,6 +56,16 @@ export default function QuizResultsScreen() {
   const [isReady, setIsReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
+  // Local state — calculated directly from answers for immediate display,
+  // avoids the race condition where context hasn't propagated yet.
+  const [localAffinities, setLocalAffinities] = useState<ReligionAffinity[]>([]);
+  const [localTopMatch, setLocalTopMatch] = useState<ReligionId | null>(null);
+
+  // Use context if available, otherwise fall back to locally computed values
+  const displayAffinities = affinities.length > 0 ? affinities : localAffinities;
+  const displayTopMatch = topMatch || localTopMatch;
+  const displayCompleted = quizCompleted || localAffinities.length > 0;
+
   // Animation refs
   const titleOpacity = useRef(new Animated.Value(0)).current;
   const titleTranslateY = useRef(new Animated.Value(-20)).current;
@@ -68,20 +78,33 @@ export default function QuizResultsScreen() {
 
   const [countStarted, setCountStarted] = useState(false);
 
-  const topAffinity = affinities[0];
+  const topAffinity = displayAffinities[0];
   const topPercentage = topAffinity?.percentage ?? 0;
   const countedPercentage = useCountUp(topPercentage, 1200, countStarted);
 
-  // Ensure quiz data is available — retries with increasing delays instead of
-  // a single timeout that redirects the user away prematurely.
+  // Ensure quiz data is available — retries with increasing delays.
+  // Computes affinities locally so display doesn't depend on context propagation.
   useEffect(() => {
     let cancelled = false;
     let attempt = 0;
-    const MAX_ATTEMPTS = 8;
+    const MAX_ATTEMPTS = 10;
+
+    function applyAnswers(answers: QuizAnswer[]): boolean {
+      if (cancelled) return false;
+      const computed = calculateAffinities(answers);
+      if (computed.length > 0 && computed[0].religionId) {
+        setLocalAffinities(computed);
+        setLocalTopMatch(computed[0].religionId);
+        setQuizResults(answers); // Also sync to context for other screens
+        setIsReady(true);
+        return true;
+      }
+      return false;
+    }
 
     async function ensureQuizData(): Promise<void> {
       // 1. Context already has the data
-      if (quizCompleted && topMatch) {
+      if (quizCompleted && topMatch && affinities.length > 0) {
         if (!cancelled) setIsReady(true);
         return;
       }
@@ -89,12 +112,10 @@ export default function QuizResultsScreen() {
       // 2. Try AsyncStorage — quiz answers key
       try {
         const storedAnswers = await AsyncStorage.getItem('anima_quiz_answers');
-        if (storedAnswers && !cancelled) {
+        if (storedAnswers) {
           const answers: QuizAnswer[] = JSON.parse(storedAnswers);
           if (answers.length >= TOTAL_QUESTIONS) {
-            setQuizResults(answers);
-            setIsReady(true);
-            return;
+            if (applyAnswers(answers)) return;
           }
         }
       } catch {
@@ -104,27 +125,25 @@ export default function QuizResultsScreen() {
       // 3. Try AsyncStorage — progress key (answers may still be here)
       try {
         const storedProgress = await AsyncStorage.getItem('anima_quiz_progress');
-        if (storedProgress && !cancelled) {
+        if (storedProgress) {
           const answers: QuizAnswer[] = JSON.parse(storedProgress);
           if (answers.length >= TOTAL_QUESTIONS) {
-            setQuizResults(answers);
             AsyncStorage.removeItem('anima_quiz_progress').catch(() => {});
-            setIsReady(true);
-            return;
+            if (applyAnswers(answers)) return;
           }
         }
       } catch {
         // ignore
       }
 
-      // 4. Retry with increasing back-off (200ms, 400ms, 600ms, ...)
+      // 4. Retry with increasing back-off (150ms, 300ms, 450ms, ...)
       if (attempt < MAX_ATTEMPTS && !cancelled) {
         attempt++;
-        await new Promise<void>((resolve) => setTimeout(resolve, 200 * attempt));
+        await new Promise<void>((resolve) => setTimeout(resolve, 150 * attempt));
         return ensureQuizData();
       }
 
-      // 5. All retries exhausted — show fallback UI (NOT a redirect)
+      // 5. All retries exhausted — show fallback UI
       if (!cancelled) {
         setLoadFailed(true);
       }
@@ -134,11 +153,19 @@ export default function QuizResultsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [quizCompleted, topMatch, setQuizResults]);
+  }, [quizCompleted, topMatch, affinities.length, setQuizResults]);
+
+  // Also react to context becoming available after initial load
+  useEffect(() => {
+    if (quizCompleted && topMatch && affinities.length > 0 && !isReady) {
+      setIsReady(true);
+      setLoadFailed(false);
+    }
+  }, [quizCompleted, topMatch, affinities.length, isReady]);
 
   // Start animations once data is ready
   useEffect(() => {
-    if (!isReady || !quizCompleted) return;
+    if (!isReady || !displayCompleted) return;
 
     const sequence = Animated.sequence([
       Animated.parallel([
@@ -170,11 +197,11 @@ export default function QuizResultsScreen() {
         Animated.timing(glowAnim, { toValue: 0.5, duration: 1800, useNativeDriver: true }),
       ])
     ).start();
-  }, [isReady, quizCompleted]);
+  }, [isReady, displayCompleted]);
 
   async function handleShare() {
-    if (!topMatch) return;
-    const religion = religions[topMatch];
+    if (!displayTopMatch) return;
+    const religion = religions[displayTopMatch];
     const religionName = isIT ? religion.nameIT : religion.nameEN;
     const message = isIT
       ? `Ho scoperto che la mia affinità spirituale è con ${religionName} (${topPercentage}%)! Scopri la tua su AnimaMundi ✨`
@@ -188,8 +215,8 @@ export default function QuizResultsScreen() {
   }
 
   function handleExplore() {
-    if (!topMatch) return;
-    router.push(`/religion/${topMatch}`);
+    if (!displayTopMatch) return;
+    router.push(`/religion/${displayTopMatch}`);
   }
 
   function handleRetake() {
@@ -197,7 +224,7 @@ export default function QuizResultsScreen() {
     router.replace('/quiz');
   }
 
-  if (!isReady || !quizCompleted || !topMatch) {
+  if (!isReady || !displayCompleted || !displayTopMatch) {
     return (
       <SacredBackground colors={['#0f0c29', '#1a0533', '#0A192F']}>
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 }}>
@@ -270,7 +297,7 @@ export default function QuizResultsScreen() {
     );
   }
 
-  const religion = religions[topMatch as ReligionId];
+  const religion = religions[displayTopMatch as ReligionId];
   const religionName = isIT ? religion.nameIT : religion.nameEN;
   const topColor = religion.primaryColor;
 
@@ -364,7 +391,7 @@ export default function QuizResultsScreen() {
             <Text style={styles.sectionTitle}>
               {isIT ? 'Tutte le tue Affinità' : 'All Your Affinities'}
             </Text>
-            <AffinityChart affinities={affinities} />
+            <AffinityChart affinities={displayAffinities} />
           </GlassCard>
         </Animated.View>
 

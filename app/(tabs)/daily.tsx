@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -31,9 +31,11 @@ import Header from '@/components/Header';
 import SacredBackground from '@/components/SacredBackground';
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
-const HERO_HEIGHT = SCREEN_HEIGHT * 0.48;
+const HERO_HEIGHT = SCREEN_HEIGHT * 0.52;
 const WISDOM_CARD_WIDTH = 150;
 const WISDOM_CARD_HEIGHT = 200;
+const MAGAZINE_COVER_WIDTH = SCREEN_WIDTH * 0.42;
+const MAGAZINE_COVER_HEIGHT = MAGAZINE_COVER_WIDTH * 1.35;
 
 // ─── Static Hero Images (one per daily question) ─────────────────────
 const DAILY_HERO_IMAGES = [
@@ -59,6 +61,17 @@ const RELIGION_IMAGES: Record<string, number> = {
   sikhism: require('@/assets/images/home/sikhism.webp'),
   judaism: require('@/assets/images/home/judaism.webp'),
 };
+
+// ─── Past Reflections cover images (reuse daily heroes + religion images) ────
+const PAST_COVER_IMAGES = [
+  require('@/assets/images/daily/hero-love.webp'),
+  require('@/assets/images/daily/hero-sacred.webp'),
+  require('@/assets/images/daily/hero-peace.webp'),
+  require('@/assets/images/daily/hero-forgiveness.webp'),
+  require('@/assets/images/daily/hero-suffering.webp'),
+  require('@/assets/images/daily/hero-strength.webp'),
+  require('@/assets/images/daily/hero-death.webp'),
+];
 
 // ─── Types ─────────────────────────────────────────────────────────────
 interface DailyQuestion {
@@ -151,7 +164,51 @@ const PERSPECTIVES_BY_QUESTION: Perspective[][] = [
   ],
 ];
 
-// ─── Hero Image with Breathing Animation ───────────────────────────────
+// ─── Reflection Quotes (static content for reflection cards) ─────────
+const REFLECTION_QUOTES_IT = [
+  'La risposta che cerchi è già dentro di te. Ascolta il silenzio.',
+  'Ogni tradizione spirituale è un sentiero diverso verso la stessa vetta.',
+  'Il sacro non è un luogo — è uno stato di coscienza.',
+  'La sofferenza è la porta attraverso la quale entriamo nella comprensione.',
+  'L\'amore universale non ha confini, non ha nazione, non ha religione.',
+  'La forza più grande è la gentilezza applicata con saggezza.',
+  'Il perdono è il profumo che il fiore lascia sul piede che lo ha calpestato.',
+];
+
+const REFLECTION_QUOTES_EN = [
+  'The answer you seek is already within you. Listen to the silence.',
+  'Every spiritual tradition is a different path to the same summit.',
+  'The sacred is not a place — it is a state of consciousness.',
+  'Suffering is the door through which we enter understanding.',
+  'Universal love knows no boundaries, no nation, no religion.',
+  'The greatest strength is kindness applied with wisdom.',
+  'Forgiveness is the fragrance the flower leaves on the foot that crushed it.',
+];
+
+// ─── Past Reflections Data ───────────────────────────────────────────
+interface PastReflection {
+  id: string;
+  titleIT: string;
+  titleEN: string;
+  subtitleIT: string;
+  subtitleEN: string;
+  coverImage: number;
+  issueLabel: string;
+}
+
+const PAST_REFLECTIONS: PastReflection[] = [
+  { id: 'pr1', titleIT: 'Amore Universale', titleEN: 'Universal Love', subtitleIT: 'Il linguaggio comune delle anime', subtitleEN: 'The common language of souls', coverImage: PAST_COVER_IMAGES[0], issueLabel: 'Vol. I' },
+  { id: 'pr2', titleIT: 'Il Sacro Quotidiano', titleEN: 'The Daily Sacred', subtitleIT: 'Trovare il divino nel comune', subtitleEN: 'Finding the divine in the ordinary', coverImage: PAST_COVER_IMAGES[1], issueLabel: 'Vol. II' },
+  { id: 'pr3', titleIT: 'Pace Interiore', titleEN: 'Inner Peace', subtitleIT: 'Il viaggio verso la serenità', subtitleEN: 'The journey to serenity', coverImage: PAST_COVER_IMAGES[2], issueLabel: 'Vol. III' },
+  { id: 'pr4', titleIT: 'Il Perdono', titleEN: 'Forgiveness', subtitleIT: 'La via della liberazione', subtitleEN: 'The path to liberation', coverImage: PAST_COVER_IMAGES[3], issueLabel: 'Vol. IV' },
+  { id: 'pr5', titleIT: 'Sofferenza e Luce', titleEN: 'Suffering & Light', subtitleIT: 'Trasformare il dolore in saggezza', subtitleEN: 'Transforming pain into wisdom', coverImage: PAST_COVER_IMAGES[4], issueLabel: 'Vol. V' },
+  { id: 'pr6', titleIT: 'Forza Interiore', titleEN: 'Inner Strength', subtitleIT: 'Il potere nascosto dell\'anima', subtitleEN: 'The hidden power of the soul', coverImage: PAST_COVER_IMAGES[5], issueLabel: 'Vol. VI' },
+  { id: 'pr7', titleIT: 'Oltre la Morte', titleEN: 'Beyond Death', subtitleIT: 'Le risposte delle tradizioni', subtitleEN: 'Answers from the traditions', coverImage: PAST_COVER_IMAGES[6], issueLabel: 'Vol. VII' },
+];
+
+// ═══════════════════════════════════════════════════════════════════════
+// 1. HERO PORTAL — Full-bleed with breathing animation
+// ═══════════════════════════════════════════════════════════════════════
 function HeroPortal({
   heroImage,
   questionText,
@@ -166,7 +223,7 @@ function HeroPortal({
   const breathScale = useSharedValue(1);
   const shimmerPos = useSharedValue(0);
 
-  useEffect(() => {
+  React.useEffect(() => {
     breathScale.value = withRepeat(
       withSequence(
         withTiming(1.06, { duration: 4000, easing: Easing.inOut(Easing.sin) }),
@@ -192,7 +249,7 @@ function HeroPortal({
 
   return (
     <View style={heroStyles.container}>
-      {/* Background image with breathing */}
+      {/* Background image with breathing scale animation */}
       <Animated.View style={[StyleSheet.absoluteFill, breathStyle]}>
         <Image
           source={heroImage}
@@ -203,19 +260,26 @@ function HeroPortal({
 
       {/* Gradient overlays */}
       <LinearGradient
-        colors={['rgba(5,14,31,0.6)', 'transparent']}
+        colors={['rgba(5,14,31,0.55)', 'transparent']}
         start={{ x: 0.5, y: 0 }}
-        end={{ x: 0.5, y: 0.4 }}
+        end={{ x: 0.5, y: 0.35 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
       <LinearGradient
-        colors={['transparent', 'rgba(5,14,31,0.7)', 'rgba(5,14,31,0.98)']}
-        start={{ x: 0.5, y: 0.4 }}
+        colors={['transparent', 'rgba(5,14,31,0.65)', 'rgba(5,14,31,0.98)']}
+        start={{ x: 0.5, y: 0.35 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
         pointerEvents="none"
       />
+
+      {/* SACRED MAGAZINE masthead */}
+      <View style={heroStyles.mastheadRow}>
+        <View style={heroStyles.mastheadLine} />
+        <Text style={heroStyles.mastheadText}>SACRED MAGAZINE</Text>
+        <View style={heroStyles.mastheadLine} />
+      </View>
 
       {/* Top gold shimmer line */}
       <Animated.View style={[heroStyles.topShimmer, shimmerStyle]}>
@@ -227,7 +291,7 @@ function HeroPortal({
         />
       </Animated.View>
 
-      {/* Frosted glass question panel */}
+      {/* Glassmorphism question panel with double-gold border */}
       <View style={heroStyles.questionPanel}>
         <BlurView intensity={40} tint="dark" style={StyleSheet.absoluteFill} />
         <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,25,47,0.5)' }]} />
@@ -256,7 +320,65 @@ function HeroPortal({
   );
 }
 
-// ─── Wisdom Miniature Card ─────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════
+// 2. GLASSMORPHISM REFLECTION CARD — Double-gold borders
+// ═══════════════════════════════════════════════════════════════════════
+function ReflectionCard({
+  quoteText,
+  index,
+}: {
+  quoteText: string;
+  index: number;
+}) {
+  const borderPulse = useSharedValue(0);
+
+  React.useEffect(() => {
+    borderPulse.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 2500, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 2500, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      false
+    );
+  }, [borderPulse]);
+
+  const outerBorderStyle = useAnimatedStyle(() => ({
+    borderColor: `rgba(212,175,55,${0.4 + borderPulse.value * 0.4})`,
+  }));
+
+  const innerBorderStyle = useAnimatedStyle(() => ({
+    borderColor: `rgba(212,175,55,${0.2 + borderPulse.value * 0.25})`,
+  }));
+
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(200 + index * 150).duration(500)}
+      style={reflectionStyles.cardWrapper}
+    >
+      {/* Outer gold border */}
+      <Animated.View style={[reflectionStyles.outerFrame, outerBorderStyle]}>
+        {/* Inner gold border */}
+        <Animated.View style={[reflectionStyles.innerFrame, innerBorderStyle]}>
+          <BlurView intensity={35} tint="dark" style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={['rgba(10,25,47,0.65)', 'rgba(10,25,47,0.8)']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={reflectionStyles.content}>
+            <Text style={reflectionStyles.ornament}>✦</Text>
+            <Text style={reflectionStyles.quoteText}>{quoteText}</Text>
+            <Text style={reflectionStyles.ornament}>✦</Text>
+          </View>
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// 3. WISDOM MINIATURE CARD — Photographic miniatures
+// ═══════════════════════════════════════════════════════════════════════
 function WisdomMiniCard({
   perspective,
   index,
@@ -274,7 +396,6 @@ function WisdomMiniCard({
   const religionColor =
     RELIGION_COLORS[perspective.religionColorKey as keyof typeof RELIGION_COLORS] || Colors.gold;
 
-  // Use static religion image
   const staticImage = RELIGION_IMAGES[perspective.religionColorKey] ?? null;
 
   const handlePressIn = () => {
@@ -341,8 +462,9 @@ function WisdomMiniCard({
           />
         </Animated.View>
 
-        {/* Gold border */}
+        {/* Double gold border */}
         <View style={[wisdomStyles.borderFrame, { borderColor: religionColor + '60' }]} />
+        <View style={[wisdomStyles.innerBorderFrame, { borderColor: religionColor + '30' }]} />
 
         {/* Content */}
         <View style={wisdomStyles.content}>
@@ -359,7 +481,123 @@ function WisdomMiniCard({
   );
 }
 
-// ─── Main Screen ───────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════
+// 4. PAST REFLECTIONS — Magazine Cover Card
+// ═══════════════════════════════════════════════════════════════════════
+function MagazineCoverCard({
+  item,
+  index,
+  isIT,
+}: {
+  item: PastReflection;
+  index: number;
+  isIT: boolean;
+}) {
+  const cardScale = useSharedValue(1);
+  const glowOpacity = useSharedValue(0);
+
+  const handlePressIn = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    cardScale.value = withSpring(0.96, { damping: 12, stiffness: 200 });
+    glowOpacity.value = withTiming(1, { duration: 200 });
+  };
+
+  const handlePressOut = () => {
+    cardScale.value = withSpring(1, { damping: 14, stiffness: 280 });
+    glowOpacity.value = withTiming(0, { duration: 400 });
+  };
+
+  const scaleStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cardScale.value }],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value * 0.3,
+  }));
+
+  return (
+    <TouchableOpacity
+      activeOpacity={1}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+    >
+      <Animated.View
+        entering={FadeInDown.delay(index * 100).duration(500)}
+        style={[magazineStyles.coverCard, scaleStyle]}
+      >
+        {/* Cover image */}
+        <Image
+          source={item.coverImage}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+
+        {/* Gradient overlay */}
+        <LinearGradient
+          colors={['rgba(5,14,31,0.15)', 'rgba(5,14,31,0.55)', 'rgba(5,14,31,0.95)']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+
+        {/* Gold glow on press */}
+        <Animated.View
+          style={[StyleSheet.absoluteFill, glowStyle]}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={[Colors.gold, Colors.amber, 'transparent']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
+
+        {/* Double gold border frame */}
+        <View style={magazineStyles.outerBorderFrame} />
+        <View style={magazineStyles.innerBorderFrame} />
+
+        {/* Issue label */}
+        <View style={magazineStyles.issueBadge}>
+          <Text style={magazineStyles.issueText}>{item.issueLabel}</Text>
+        </View>
+
+        {/* Magazine title content */}
+        <View style={magazineStyles.coverContent}>
+          <Text style={magazineStyles.coverMasthead}>SACRED</Text>
+          <Text style={magazineStyles.coverTitle}>
+            {isIT ? item.titleIT : item.titleEN}
+          </Text>
+          <View style={magazineStyles.coverDivider}>
+            <LinearGradient
+              colors={['transparent', Colors.gold, 'transparent']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={StyleSheet.absoluteFill}
+            />
+          </View>
+          <Text style={magazineStyles.coverSubtitle} numberOfLines={2}>
+            {isIT ? item.subtitleIT : item.subtitleEN}
+          </Text>
+        </View>
+
+        {/* Top gold edge */}
+        <LinearGradient
+          colors={['transparent', 'rgba(212,175,55,0.6)', 'transparent']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={magazineStyles.topEdge}
+          pointerEvents="none"
+        />
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// MAIN SCREEN
+// ═══════════════════════════════════════════════════════════════════════
 export default function DailyScreen() {
   const { isIT, language } = useLanguage();
   const { addBookmark, isBookmarked } = useApp();
@@ -371,8 +609,10 @@ export default function DailyScreen() {
   const currentQuestion = DAILY_QUESTIONS[questionIndex];
   const currentPerspectives = PERSPECTIVES_BY_QUESTION[questionIndex] ?? PERSPECTIVES_BY_QUESTION[0];
 
-  // Static hero image based on question
   const heroImage = DAILY_HERO_IMAGES[questionIndex];
+  const reflectionQuote = isIT
+    ? REFLECTION_QUOTES_IT[questionIndex]
+    : REFLECTION_QUOTES_EN[questionIndex];
 
   const handleWisdomPress = useCallback((p: Perspective) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -387,7 +627,7 @@ export default function DailyScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* ═══ 1. HERO PORTAL ═══ */}
+        {/* ═══ 1. HERO PORTAL — Full-bleed breathing image ═══ */}
         <HeroPortal
           heroImage={heroImage}
           questionText={isIT ? currentQuestion.textIT : currentQuestion.textEN}
@@ -395,7 +635,19 @@ export default function DailyScreen() {
           meditateText={t.daily.meditate_prompt}
         />
 
-        {/* ═══ 2. WISDOM GALLERY — Briciole di Saggezza ═══ */}
+        {/* ═══ 2. REFLECTION CARD — Glassmorphism with double-gold borders ═══ */}
+        <View style={reflectionStyles.section}>
+          <View style={reflectionStyles.sectionHeader}>
+            <View style={reflectionStyles.sectionLine} />
+            <Text style={reflectionStyles.sectionLabel}>
+              {isIT ? 'RIFLESSIONE SACRA' : 'SACRED REFLECTION'}
+            </Text>
+            <View style={reflectionStyles.sectionLine} />
+          </View>
+          <ReflectionCard quoteText={reflectionQuote} index={0} />
+        </View>
+
+        {/* ═══ 3. WISDOM GALLERY — Photographic miniatures ═══ */}
         <View style={wisdomStyles.section}>
           <View style={wisdomStyles.sectionHeader}>
             <Text style={wisdomStyles.sectionTitle}>{t.daily.wisdom_gallery}</Text>
@@ -426,7 +678,9 @@ export default function DailyScreen() {
             >
               <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
               <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,25,47,0.7)' }]} />
-              <View style={wisdomStyles.expandedBorder} />
+              {/* Double gold border on expanded card */}
+              <View style={wisdomStyles.expandedOuterBorder} />
+              <View style={wisdomStyles.expandedInnerBorder} />
               <View style={wisdomStyles.expandedContent}>
                 <View style={wisdomStyles.expandedHeader}>
                   <Text style={wisdomStyles.expandedEmoji}>{expandedWisdom.emoji}</Text>
@@ -460,13 +714,37 @@ export default function DailyScreen() {
           )}
         </View>
 
+        {/* ═══ 4. PAST REFLECTIONS — Premium magazine covers library ═══ */}
+        <View style={magazineStyles.section}>
+          <View style={magazineStyles.sectionHeader}>
+            <Text style={magazineStyles.sectionTitle}>{t.daily.past_reflections}</Text>
+            <Text style={magazineStyles.sectionSubtitle}>{t.daily.past_subtitle}</Text>
+          </View>
+
+          <FlatList
+            horizontal
+            data={PAST_REFLECTIONS}
+            keyExtractor={(item) => item.id}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={magazineStyles.listContent}
+            snapToInterval={MAGAZINE_COVER_WIDTH + 14}
+            decelerationRate="fast"
+            renderItem={({ item, index }) => (
+              <MagazineCoverCard item={item} index={index} isIT={isIT} />
+            )}
+          />
+        </View>
+
         <View style={styles.bottomSpacer} />
       </ScrollView>
     </SacredBackground>
   );
 }
 
-// ─── Main Styles ───────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════
+// STYLES
+// ═══════════════════════════════════════════════════════════════════════
+
 const styles = StyleSheet.create({
   scrollView: { flex: 1 },
   scrollContent: { paddingBottom: 30 },
@@ -480,6 +758,28 @@ const heroStyles = StyleSheet.create({
     height: HERO_HEIGHT,
     overflow: 'hidden',
     position: 'relative',
+  },
+  mastheadRow: {
+    position: 'absolute',
+    top: 14,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    zIndex: 10,
+  },
+  mastheadLine: {
+    flex: 1,
+    height: 0.5,
+    backgroundColor: 'rgba(212,175,55,0.35)',
+  },
+  mastheadText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 9,
+    color: 'rgba(212,175,55,0.7)',
+    letterSpacing: 4,
+    marginHorizontal: 14,
   },
   topShimmer: {
     position: 'absolute',
@@ -551,9 +851,71 @@ const heroStyles = StyleSheet.create({
     overflow: 'hidden',
   },
   meditateText: {
-    fontFamily: 'PlayfairDisplay_400Regular_Italic',
+    fontFamily: 'Montserrat_400Regular',
     fontSize: 13,
     color: Colors.textSecondary,
+    fontStyle: 'italic',
+  },
+});
+
+// ─── Reflection Card Styles ───────────────────────────────────────────
+const reflectionStyles = StyleSheet.create({
+  section: {
+    marginTop: 28,
+    paddingHorizontal: 16,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionLine: {
+    flex: 1,
+    height: 0.5,
+    backgroundColor: 'rgba(212,175,55,0.25)',
+  },
+  sectionLabel: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 9,
+    color: 'rgba(212,175,55,0.65)',
+    letterSpacing: 3,
+    marginHorizontal: 12,
+  },
+  cardWrapper: {
+    width: '100%',
+  },
+  outerFrame: {
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.5)',
+    padding: 4,
+  },
+  innerFrame: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.3)',
+    overflow: 'hidden',
+  },
+  content: {
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    alignItems: 'center',
+    zIndex: 5,
+  },
+  ornament: {
+    fontSize: 14,
+    color: Colors.gold,
+    marginBottom: 8,
+  },
+  quoteText: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 17,
+    color: Colors.textPrimary,
+    lineHeight: 28,
+    textAlign: 'center',
+    fontStyle: 'italic',
+    letterSpacing: 0.3,
+    marginVertical: 8,
   },
 });
 
@@ -574,9 +936,10 @@ const wisdomStyles = StyleSheet.create({
     marginBottom: 2,
   },
   sectionSubtitle: {
-    fontFamily: 'PlayfairDisplay_400Regular_Italic',
+    fontFamily: 'Montserrat_400Regular',
     fontSize: 13,
     color: Colors.textDim,
+    fontStyle: 'italic',
   },
   listContent: {
     paddingHorizontal: 16,
@@ -598,6 +961,16 @@ const wisdomStyles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: 16,
     borderWidth: 1,
+    zIndex: 3,
+  },
+  innerBorderFrame: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    right: 3,
+    bottom: 3,
+    borderRadius: 13,
+    borderWidth: 0.5,
     zIndex: 3,
   },
   content: {
@@ -629,16 +1002,27 @@ const wisdomStyles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
   },
-  expandedBorder: {
+  expandedOuterBorder: {
     ...StyleSheet.absoluteFillObject,
     borderRadius: 18,
     borderWidth: 0.5,
     borderColor: 'rgba(212,175,55,0.4)',
     zIndex: 5,
   },
+  expandedInnerBorder: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    right: 3,
+    bottom: 3,
+    borderRadius: 15,
+    borderWidth: 0.5,
+    borderColor: 'rgba(212,175,55,0.25)',
+    zIndex: 5,
+  },
   expandedContent: {
     padding: 20,
-    zIndex: 5,
+    zIndex: 6,
   },
   expandedHeader: {
     flexDirection: 'row',
@@ -673,5 +1057,118 @@ const wisdomStyles = StyleSheet.create({
     fontFamily: 'Montserrat_600SemiBold',
     fontSize: 12,
     color: Colors.gold,
+  },
+});
+
+// ─── Magazine Cover / Past Reflections Styles ─────────────────────────
+const magazineStyles = StyleSheet.create({
+  section: {
+    marginTop: 36,
+  },
+  sectionHeader: {
+    paddingHorizontal: 16,
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 22,
+    color: Colors.textPrimary,
+    letterSpacing: 0.3,
+    marginBottom: 2,
+  },
+  sectionSubtitle: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 13,
+    color: Colors.textDim,
+    fontStyle: 'italic',
+  },
+  listContent: {
+    paddingHorizontal: 16,
+    gap: 14,
+  },
+  coverCard: {
+    width: MAGAZINE_COVER_WIDTH,
+    height: MAGAZINE_COVER_HEIGHT,
+    borderRadius: 16,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  outerBorderFrame: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(212,175,55,0.45)',
+    zIndex: 5,
+  },
+  innerBorderFrame: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    right: 3,
+    bottom: 3,
+    borderRadius: 13,
+    borderWidth: 0.5,
+    borderColor: 'rgba(212,175,55,0.25)',
+    zIndex: 5,
+  },
+  issueBadge: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    backgroundColor: 'rgba(212,175,55,0.2)',
+    borderRadius: 8,
+    borderWidth: 0.5,
+    borderColor: 'rgba(212,175,55,0.5)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    zIndex: 10,
+  },
+  issueText: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 8,
+    color: Colors.gold,
+    letterSpacing: 1,
+  },
+  coverContent: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    padding: 14,
+    zIndex: 10,
+  },
+  coverMasthead: {
+    fontFamily: 'Montserrat_600SemiBold',
+    fontSize: 8,
+    color: 'rgba(212,175,55,0.6)',
+    letterSpacing: 3,
+    marginBottom: 6,
+  },
+  coverTitle: {
+    fontFamily: 'PlayfairDisplay_700Bold',
+    fontSize: 16,
+    color: Colors.textPrimary,
+    lineHeight: 22,
+    marginBottom: 8,
+  },
+  coverDivider: {
+    height: 0.5,
+    marginBottom: 8,
+    overflow: 'hidden',
+  },
+  coverSubtitle: {
+    fontFamily: 'Montserrat_400Regular',
+    fontSize: 10,
+    color: Colors.textSecondary,
+    lineHeight: 14,
+    fontStyle: 'italic',
+  },
+  topEdge: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    zIndex: 6,
   },
 });
