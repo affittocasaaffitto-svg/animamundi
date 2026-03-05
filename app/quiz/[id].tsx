@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef, memo } from 'react';
+import React, { useEffect, useState, useRef, memo } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Dimensions,
   ScrollView,
+  Animated as RNAnimated,
 } from 'react-native';
 import { router, useLocalSearchParams, Redirect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -33,6 +34,11 @@ import QuizThematicImage from '@/components/QuizThematicImage';
 const { width, height } = Dimensions.get('window');
 const QUIZ_PROGRESS_KEY = 'anima_quiz_progress';
 const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
+
+// ─── Timing constants ─────────────────────────────────────────────────────────
+const SELECTION_DELAY_MS = 420; // visual feedback before advancing
+const FADE_OUT_MS = 200;
+const FADE_IN_MS = 400;
 
 // ─── Background Orb ────────────────────────────────────────────────────────────
 interface OrbProps {
@@ -76,6 +82,7 @@ const BackgroundOrb = memo(({ x, y, radius, color, duration, delay }: OrbProps) 
 
   return (
     <Animated.View
+      pointerEvents="none"
       style={[
         style,
         {
@@ -208,14 +215,14 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
     borderGlow.value = withTiming(selected ? 1 : 0, { duration: 200 });
   }, [selected, glowOpacity, borderGlow]);
 
-  const handlePress = useCallback(() => {
+  const handlePress = () => {
     if (disabled) return;
     scale.value = withSequence(
       withSpring(0.97, { damping: 8, stiffness: 320 }),
       withSpring(1, { damping: 12, stiffness: 300 })
     );
     onPress();
-  }, [disabled, onPress, scale]);
+  };
 
   // Outer wrapper carries the gold shadow glow (no overflow hidden)
   const shadowStyle = useAnimatedStyle(() => ({
@@ -241,14 +248,14 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
   return (
     <Animated.View style={[styles.optionShadowWrapper, shadowStyle]}>
       <Animated.View style={[styles.optionCardWrapper, borderStyle]}>
-        {/* Glassmorphism base */}
-        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+        {/* Glassmorphism base — pointerEvents none so touch passes through */}
+        <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
 
         {/* Base tint */}
-        <View style={styles.optionGlassBase} />
+        <View style={styles.optionGlassBase} pointerEvents="none" />
 
-        {/* Vibrant gold selection glow — rich gradient when selected */}
-        <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+        {/* Vibrant gold selection glow */}
+        <Animated.View style={[StyleSheet.absoluteFill, glowStyle]} pointerEvents="none">
           <LinearGradient
             colors={[
               'rgba(212,175,55,0.48)',
@@ -263,7 +270,7 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
         </Animated.View>
 
         {/* Diagonal shimmer sweep for extra luxury */}
-        <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]}>
+        <Animated.View style={[StyleSheet.absoluteFill, shimmerStyle]} pointerEvents="none">
           <LinearGradient
             colors={['transparent', 'rgba(255,220,80,0.20)', 'transparent']}
             start={{ x: 0, y: 1 }}
@@ -273,7 +280,7 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
         </Animated.View>
 
         {/* Left gold accent bar (selected) */}
-        {selected && <View style={styles.selectedAccentBar} />}
+        {selected && <View style={styles.selectedAccentBar} pointerEvents="none" />}
 
         <TouchableOpacity
           onPress={handlePress}
@@ -292,7 +299,7 @@ function OptionCard({ letter, text, selected, onPress, disabled }: OptionCardPro
               />
             ) : null}
             <Text style={[styles.letterText, selected && styles.letterTextSelected]}>
-              {selected ? '✓' : letter}
+              {selected ? '\u2713' : letter}
             </Text>
           </View>
           <Text
@@ -323,42 +330,52 @@ export default function QuizQuestionScreen() {
   const { setQuizResults } = useApp();
   const scrollRef = useRef<ScrollView>(null);
 
-  // ── State-based question progression ──────────────────────────────────────
-  // URL param sets the initial question only. All subsequent transitions
-  // update internal state — no router.replace between questions.
-  const startIndex = useRef(Math.max(0, parseInt(id ?? '1', 10) - 1)).current;
-  const [questionIndex, setQuestionIndex] = useState(startIndex);
-  const questionNumber = questionIndex + 1;
-  const currentQuestion = quizQuestions[questionIndex];
-
+  // ──────────────────────────────────────────────────────────────────────────
+  // CORE STATE — entire 20-question flow managed by a simple index
+  // ──────────────────────────────────────────────────────────────────────────
+  const initialIndex = Math.max(0, Math.min(parseInt(id ?? '1', 10) - 1, TOTAL_QUESTIONS - 1));
+  const [questionIndex, setQuestionIndex] = useState(initialIndex);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [optionsDisabled, setOptionsDisabled] = useState(false);
-  // Synchronous ref lock prevents double-tap even before React re-renders
-  const lockedRef = useRef(false);
 
-  // All collected answers for this quiz session (local ref — no async deps)
+  // Ref mirrors for use inside timers (avoids stale closures)
+  const qIndexRef = useRef(questionIndex);
+  qIndexRef.current = questionIndex;
+
+  // Accumulated answers (ref — never blocks rendering)
   const answersRef = useRef<QuizAnswer[]>([]);
 
-  // Timer refs for deterministic cleanup
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Single timer ref — only one advancement timer can exist at a time
+  const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const clearAllTimers = useCallback(() => {
-    timersRef.current.forEach((t) => clearTimeout(t));
-    timersRef.current = [];
+  // Navigation guard — prevents navigating to results twice
+  const hasNavigatedRef = useRef(false);
+
+  // Derived values
+  const currentQuestion = quizQuestions[questionIndex];
+  const questionNumber = questionIndex + 1;
+  const progress = (questionIndex / TOTAL_QUESTIONS) * 100;
+
+  // ── Content transition animation (React Native Animated — no Reanimated) ──
+  const fadeAnim = useRef(new RNAnimated.Value(1)).current;
+  const slideAnim = useRef(new RNAnimated.Value(0)).current;
+
+  // ── Decorative icon scale (Reanimated — purely visual) ──
+  const iconScale = useSharedValue(1);
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: iconScale.value }],
+  }));
+
+  // ── Cleanup on unmount ──────────────────────────────────────────────────
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current) {
+        clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
+      }
+    };
   }, []);
 
-  const scheduleTimer = useCallback((fn: () => void, ms: number) => {
-    const t = setTimeout(fn, ms);
-    timersRef.current.push(t);
-    return t;
-  }, []);
-
-  // ── Animations ────────────────────────────────────────────────────────────
-  const contentOpacity = useSharedValue(0);
-  const contentTranslateY = useSharedValue(30);
-  const iconScale = useSharedValue(0.92);
-
-  // ── Load saved progress on mount ──────────────────────────────────────────
+  // ── Load saved progress on mount (fire-and-forget) ────────────────────
   useEffect(() => {
     AsyncStorage.getItem(QUIZ_PROGRESS_KEY)
       .then((stored) => {
@@ -367,13 +384,6 @@ export default function QuizQuestionScreen() {
             const parsed: QuizAnswer[] = JSON.parse(stored);
             if (Array.isArray(parsed) && parsed.length > 0) {
               answersRef.current = parsed;
-              // Pre-select saved answer for the starting question if it exists
-              const existing = parsed.find(
-                (a) => a.questionId === quizQuestions[startIndex]?.id
-              );
-              if (existing && !lockedRef.current) {
-                setSelectedOption(existing.optionIndex);
-              }
             }
           } catch {
             /* ignore parse errors */
@@ -381,166 +391,192 @@ export default function QuizQuestionScreen() {
         }
       })
       .catch(() => {});
-
-    // Cleanup all timers on unmount
-    return clearAllTimers;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // ── Reset + animate in whenever questionIndex changes ─────────────────────
+  // ──────────────────────────────────────────────────────────────────────────
+  // QUESTION TRANSITION — runs whenever questionIndex changes
+  // Resets interaction state and animates in the new question.
+  // ──────────────────────────────────────────────────────────────────────────
   useEffect(() => {
-    const question = quizQuestions[questionIndex];
-    if (!question) return;
+    // Reset interaction for the new question
+    setSelectedOption(null);
 
-    // Reset locks and interaction state for the new question
-    lockedRef.current = false;
-    setOptionsDisabled(false);
-
-    // Check if we have a saved answer for this question (e.g. going back)
-    const savedAnswer = answersRef.current.find((a) => a.questionId === question.id);
-    setSelectedOption(savedAnswer ? savedAnswer.optionIndex : null);
-
-    // Scroll to top for the new question
+    // Scroll to top
     scrollRef.current?.scrollTo({ y: 0, animated: false });
 
-    // Start entrance animation
-    contentOpacity.value = 0;
-    contentTranslateY.value = 30;
+    // Decorative icon bounce
     iconScale.value = 0.92;
-
-    contentOpacity.value = withTiming(1, {
-      duration: 450,
-      easing: Easing.out(Easing.cubic),
-    });
-    contentTranslateY.value = withTiming(0, {
-      duration: 450,
-      easing: Easing.out(Easing.cubic),
-    });
     iconScale.value = withSpring(1, { damping: 14, stiffness: 160 });
-  }, [questionIndex, contentOpacity, contentTranslateY, iconScale]);
 
-  const contentStyle = useAnimatedStyle(() => ({
-    opacity: contentOpacity.value,
-    transform: [{ translateY: contentTranslateY.value }],
-  }));
+    // Fade + slide in
+    fadeAnim.setValue(0);
+    slideAnim.setValue(30);
+    RNAnimated.parallel([
+      RNAnimated.timing(fadeAnim, {
+        toValue: 1,
+        duration: FADE_IN_MS,
+        useNativeDriver: true,
+      }),
+      RNAnimated.timing(slideAnim, {
+        toValue: 0,
+        duration: FADE_IN_MS,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [questionIndex, fadeAnim, slideAnim, iconScale]);
 
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: iconScale.value }],
-  }));
+  // ──────────────────────────────────────────────────────────────────────────
+  // OPTION SELECTION — the core of the quiz flow
+  //
+  // Design: purely synchronous guard (selectedOption !== null) prevents
+  // double-taps. A single setTimeout handles the visual delay before
+  // advancing. No refs-as-locks, no nested timers, no async dependencies.
+  // ──────────────────────────────────────────────────────────────────────────
+  function handleOptionSelect(optionIndex: number) {
+    // ── Guard: already answered this question ──
+    if (selectedOption !== null) return;
+    if (!currentQuestion) return;
 
-  // ── Option Selection Handler (SYNCHRONOUS — no async/await) ───────────────
-  const handleOptionSelect = useCallback(
-    (optionIndex: number) => {
-      // Synchronous double-tap guard
-      if (lockedRef.current || !currentQuestion) return;
-      lockedRef.current = true;
-      setOptionsDisabled(true);
-      setSelectedOption(optionIndex);
+    // ── 1. Visual feedback (instant) ──
+    setSelectedOption(optionIndex);
 
-      // Record the answer locally (no async dependency)
-      const qId = currentQuestion.id;
-      const filtered = answersRef.current.filter((a) => a.questionId !== qId);
-      const updatedAnswers: QuizAnswer[] = [
-        ...filtered,
-        { questionId: qId, optionIndex },
-      ];
-      answersRef.current = updatedAnswers;
+    // ── 2. Record the answer (synchronous) ──
+    const qId = currentQuestion.id;
+    const filtered = answersRef.current.filter((a) => a.questionId !== qId);
+    const updatedAnswers: QuizAnswer[] = [...filtered, { questionId: qId, optionIndex }];
+    answersRef.current = updatedAnswers;
 
-      // Fire-and-forget: persist progress to AsyncStorage (non-blocking)
-      AsyncStorage.setItem(
-        QUIZ_PROGRESS_KEY,
-        JSON.stringify(updatedAnswers)
-      ).catch(() => {});
+    // ── 3. Persist progress (fire-and-forget — NEVER blocks) ──
+    AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers)).catch(() => {});
 
-      // Capture current question number for the timer closure
-      const capturedQNum = questionNumber;
+    // ── 4. Clear any stale timer (defensive) ──
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
 
-      // Clear any stale timers before scheduling new ones
-      clearAllTimers();
+    // ── 5. Schedule advancement after visual feedback pause ──
+    advanceTimerRef.current = setTimeout(() => {
+      advanceTimerRef.current = null;
 
-      // Visual feedback pause (gold glow shows on selected card), then advance
-      scheduleTimer(() => {
-        if (capturedQNum >= TOTAL_QUESTIONS) {
-          // ── Quiz complete ──
-          // Save results to context (synchronous state update)
-          setQuizResults(updatedAnswers);
-          // Clean up progress key (fire-and-forget)
-          AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
-          // Small delay to let React commit the context state update
-          scheduleTimer(() => {
-            router.replace('/quiz/results');
-          }, 80);
-        } else {
-          // ── Advance to next question ──
-          // Fade out current content
-          contentOpacity.value = withTiming(0, {
-            duration: 200,
-            easing: Easing.in(Easing.cubic),
-          });
-          contentTranslateY.value = withTiming(-20, {
-            duration: 200,
-            easing: Easing.in(Easing.cubic),
-          });
+      // Snapshot the current index via ref (avoids stale closure)
+      const idx = qIndexRef.current;
+      const isLastQuestion = idx >= TOTAL_QUESTIONS - 1;
 
-          // After fade-out completes, update state → useEffect handles the rest
-          scheduleTimer(() => {
-            setQuestionIndex((prev) => prev + 1);
-          }, 220);
+      if (isLastQuestion) {
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // QUIZ COMPLETE → save results + navigate to results
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+        // Guard against double navigation
+        if (hasNavigatedRef.current) return;
+        hasNavigatedRef.current = true;
+
+        // Save final answers to both AsyncStorage keys for the results screen
+        const finalAnswers = answersRef.current;
+        setQuizResults(finalAnswers);
+
+        // Also persist directly so results screen can find them via retry
+        AsyncStorage.setItem('anima_quiz_answers', JSON.stringify(finalAnswers)).catch(() => {});
+
+        // Clean up progress key
+        AsyncStorage.removeItem(QUIZ_PROGRESS_KEY).catch(() => {});
+
+        // Navigate — use replace so user can't go "back" into the quiz
+        try {
+          router.replace('/quiz/results');
+        } catch {
+          // Absolute fallback
+          try {
+            router.push('/quiz/results');
+          } catch {
+            // If router fails entirely, at least the data is saved
+          }
         }
-      }, 420);
-    },
-    [
-      currentQuestion,
-      questionNumber,
-      setQuizResults,
-      contentOpacity,
-      contentTranslateY,
-      clearAllTimers,
-      scheduleTimer,
-    ]
-  );
+      } else {
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+        // NOT LAST → fade out then advance index
+        // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  // ── Back Navigation ───────────────────────────────────────────────────────
-  const handleBack = useCallback(() => {
-    if (lockedRef.current) return;
+        RNAnimated.parallel([
+          RNAnimated.timing(fadeAnim, {
+            toValue: 0,
+            duration: FADE_OUT_MS,
+            useNativeDriver: true,
+          }),
+          RNAnimated.timing(slideAnim, {
+            toValue: -20,
+            duration: FADE_OUT_MS,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          // Animation complete → advance to next question
+          // The questionIndex useEffect will handle reset + fade-in
+          setQuestionIndex((prev) => {
+            const next = prev + 1;
+            return next < TOTAL_QUESTIONS ? next : prev;
+          });
+        });
+
+        // Safety net: if animation callback never fires (shouldn't happen,
+        // but this guarantees progression), force advance after a timeout
+        advanceTimerRef.current = setTimeout(() => {
+          advanceTimerRef.current = null;
+          setQuestionIndex((prev) => {
+            const next = prev + 1;
+            return next < TOTAL_QUESTIONS ? next : prev;
+          });
+        }, FADE_OUT_MS + 100);
+      }
+    }, SELECTION_DELAY_MS);
+  }
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // BACK NAVIGATION
+  // ──────────────────────────────────────────────────────────────────────────
+  function handleBack() {
+    // Don't navigate back while transitioning
+    if (selectedOption !== null) return;
 
     if (questionIndex <= 0) {
       router.replace('/quiz');
       return;
     }
 
-    lockedRef.current = true;
-    setOptionsDisabled(true);
+    // Clear any pending timer
+    if (advanceTimerRef.current) {
+      clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
 
-    // Fade out with reverse direction (slide down)
-    contentOpacity.value = withTiming(0, {
-      duration: 180,
-      easing: Easing.in(Easing.cubic),
-    });
-    contentTranslateY.value = withTiming(20, {
-      duration: 180,
-      easing: Easing.in(Easing.cubic),
+    // Fade out with reverse slide direction
+    RNAnimated.parallel([
+      RNAnimated.timing(fadeAnim, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      RNAnimated.timing(slideAnim, {
+        toValue: 20,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setQuestionIndex((prev) => Math.max(prev - 1, 0));
     });
 
-    clearAllTimers();
-    scheduleTimer(() => {
-      setQuestionIndex((prev) => prev - 1);
-      // useEffect on questionIndex resets lockedRef, optionsDisabled, selectedOption
-    }, 200);
-  }, [
-    questionIndex,
-    contentOpacity,
-    contentTranslateY,
-    clearAllTimers,
-    scheduleTimer,
-  ]);
+    // Safety net for animation callback
+    advanceTimerRef.current = setTimeout(() => {
+      advanceTimerRef.current = null;
+      setQuestionIndex((prev) => Math.max(prev - 1, 0));
+    }, 250);
+  }
 
   // ── Invalid question guard ────────────────────────────────────────────────
   if (!currentQuestion) {
     return <Redirect href="/quiz" />;
   }
 
-  const progress = (questionIndex / TOTAL_QUESTIONS) * 100;
   const questionLabel = isIT
     ? `Domanda ${questionNumber} di ${TOTAL_QUESTIONS}`
     : `Question ${questionNumber} of ${TOTAL_QUESTIONS}`;
@@ -558,6 +594,7 @@ export default function QuizQuestionScreen() {
         start={{ x: 0.15, y: 0 }}
         end={{ x: 0.85, y: 1 }}
         style={StyleSheet.absoluteFill}
+        pointerEvents="none"
       />
 
       {/* Radial-like glow at top */}
@@ -566,55 +603,21 @@ export default function QuizQuestionScreen() {
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 0.5 }}
         style={styles.topGlow}
+        pointerEvents="none"
       />
 
       {/* Animated background orbs */}
-      <BackgroundOrb
-        x={width * 0.2}
-        y={height * 0.2}
-        radius={90}
-        color={ORB_COLOR_1}
-        duration={5200}
-        delay={0}
-      />
-      <BackgroundOrb
-        x={width * 0.8}
-        y={height * 0.15}
-        radius={70}
-        color={ORB_COLOR_2}
-        duration={4800}
-        delay={800}
-      />
-      <BackgroundOrb
-        x={width * 0.5}
-        y={height * 0.55}
-        radius={120}
-        color={'rgba(212,175,55,0.06)'}
-        duration={6000}
-        delay={1400}
-      />
-      <BackgroundOrb
-        x={width * 0.1}
-        y={height * 0.75}
-        radius={60}
-        color={ORB_COLOR_1}
-        duration={4400}
-        delay={600}
-      />
-      <BackgroundOrb
-        x={width * 0.9}
-        y={height * 0.65}
-        radius={80}
-        color={ORB_COLOR_2}
-        duration={5600}
-        delay={1100}
-      />
+      <BackgroundOrb x={width * 0.2} y={height * 0.2} radius={90} color={ORB_COLOR_1} duration={5200} delay={0} />
+      <BackgroundOrb x={width * 0.8} y={height * 0.15} radius={70} color={ORB_COLOR_2} duration={4800} delay={800} />
+      <BackgroundOrb x={width * 0.5} y={height * 0.55} radius={120} color={'rgba(212,175,55,0.06)'} duration={6000} delay={1400} />
+      <BackgroundOrb x={width * 0.1} y={height * 0.75} radius={60} color={ORB_COLOR_1} duration={4400} delay={600} />
+      <BackgroundOrb x={width * 0.9} y={height * 0.65} radius={80} color={ORB_COLOR_2} duration={5600} delay={1100} />
 
       {/* Subtle mandala decoration */}
       <QuizMandalaDecoration />
 
-      {/* Dark veil for legibility */}
-      <View style={styles.overlayVeil} />
+      {/* Dark veil for legibility — MUST be pointer-events none */}
+      <View style={styles.overlayVeil} pointerEvents="none" />
 
       {/* Golden particles */}
       <GoldenParticles count={10} />
@@ -628,9 +631,9 @@ export default function QuizQuestionScreen() {
           accessibilityRole="button"
           accessibilityLabel={isIT ? 'Indietro' : 'Back'}
         >
-          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={styles.backButtonOverlay} />
-          <Text style={styles.backArrow}>‹</Text>
+          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <View style={styles.backButtonOverlay} pointerEvents="none" />
+          <Text style={styles.backArrow}>{'\u2039'}</Text>
         </TouchableOpacity>
 
         <View style={styles.progressSection}>
@@ -639,8 +642,8 @@ export default function QuizQuestionScreen() {
         </View>
 
         <View style={styles.questionNumberBadge}>
-          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-          <View style={styles.badgeOverlay} />
+          <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
+          <View style={styles.badgeOverlay} pointerEvents="none" />
           <Text style={styles.questionNumberText}>{questionNumber}</Text>
         </View>
       </View>
@@ -654,7 +657,15 @@ export default function QuizQuestionScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View style={[styles.questionBlock, contentStyle]}>
+        <RNAnimated.View
+          style={[
+            styles.questionBlock,
+            {
+              opacity: fadeAnim,
+              transform: [{ translateY: slideAnim }],
+            },
+          ]}
+        >
           {/* Curated Thematic Image */}
           <Animated.View style={[styles.thematicImageWrapper, iconStyle]}>
             <QuizThematicImage
@@ -665,7 +676,7 @@ export default function QuizQuestionScreen() {
           </Animated.View>
 
           {/* Golden divider */}
-          <View style={styles.iconDivider}>
+          <View style={styles.iconDivider} pointerEvents="none">
             <LinearGradient
               colors={['transparent', Colors.gold, 'transparent']}
               start={{ x: 0, y: 0 }}
@@ -683,8 +694,8 @@ export default function QuizQuestionScreen() {
           {selectedOption === null && (
             <Text style={styles.hintText}>
               {isIT
-                ? '✦ Scegli la risposta che ti risuona di più ✦'
-                : '✦ Choose the answer that resonates most ✦'}
+                ? '\u2726 Scegli la risposta che ti risuona di pi\u00f9 \u2726'
+                : '\u2726 Choose the answer that resonates most \u2726'}
             </Text>
           )}
 
@@ -697,11 +708,11 @@ export default function QuizQuestionScreen() {
                 text={isIT ? option.textIT : option.textEN}
                 selected={selectedOption === index}
                 onPress={() => handleOptionSelect(index)}
-                disabled={optionsDisabled}
+                disabled={selectedOption !== null}
               />
             ))}
           </View>
-        </Animated.View>
+        </RNAnimated.View>
       </ScrollView>
     </View>
   );
