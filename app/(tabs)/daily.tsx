@@ -324,7 +324,7 @@ export default function DailyScreen() {
 
   return (
     <SacredBackground>
-      <Header title={t.daily.title} />
+      <Header />
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}

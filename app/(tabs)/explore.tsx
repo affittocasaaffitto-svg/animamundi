@@ -1024,7 +1024,7 @@ export default function ExploreScreen() {
 
   return (
     <SacredBackground>
-      <Header title={isIT ? 'Scopri' : 'Explore'} />
+      <Header title={isIT ? 'Esplora' : 'Explore'} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
