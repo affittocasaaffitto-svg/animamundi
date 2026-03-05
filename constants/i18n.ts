@@ -56,6 +56,16 @@ export interface Translations {
     perspectives: string;
     ask_ai: string;
     generating: string;
+    wisdom_gallery: string;
+    wisdom_subtitle: string;
+    past_reflections: string;
+    past_subtitle: string;
+    sacred_magazine: string;
+    question_of_day: string;
+    meditate_prompt: string;
+    reflection_prompt: string;
+    no_reflections: string;
+    touch_to_expand: string;
   };
   profile: {
     title: string;
@@ -142,6 +152,16 @@ export const translations: Record<'it' | 'en', Translations> = {
       perspectives: 'Prospettive',
       ask_ai: 'Chiedi all\'IA',
       generating: 'Generando riflessione...',
+      wisdom_gallery: 'Briciole di Saggezza',
+      wisdom_subtitle: 'Frammenti di luce dalle tradizioni',
+      past_reflections: 'Riflessioni Passate',
+      past_subtitle: 'Il tuo diario sacro',
+      sacred_magazine: 'Rivista Sacra',
+      question_of_day: 'Domanda del Giorno',
+      meditate_prompt: 'Prenditi un momento per riflettere in silenzio...',
+      reflection_prompt: 'Chiedi all\'intelligenza artificiale una riflessione personale su questa domanda spirituale',
+      no_reflections: 'Le tue riflessioni appariranno qui',
+      touch_to_expand: 'Tocca per espandere',
     },
     profile: {
       title: 'Santuario Personale',
@@ -226,6 +246,16 @@ export const translations: Record<'it' | 'en', Translations> = {
       perspectives: 'Perspectives',
       ask_ai: 'Ask AI',
       generating: 'Generating reflection...',
+      wisdom_gallery: 'Crumbs of Wisdom',
+      wisdom_subtitle: 'Fragments of light from the traditions',
+      past_reflections: 'Past Reflections',
+      past_subtitle: 'Your sacred journal',
+      sacred_magazine: 'Sacred Magazine',
+      question_of_day: "Today's Question",
+      meditate_prompt: 'Take a moment to reflect in silence...',
+      reflection_prompt: 'Ask the AI for a personal reflection on this spiritual question',
+      no_reflections: 'Your reflections will appear here',
+      touch_to_expand: 'Touch to expand',
     },
     profile: {
       title: 'Personal Sanctuary',
