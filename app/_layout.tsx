@@ -40,12 +40,21 @@ export default function RootLayout() {
   return (
     <LanguageProvider>
       <AppProvider>
-        <Stack>
-          <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="quiz" options={{ headerShown: false }} />
-          <Stack.Screen name="religion/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="comparison" options={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="quiz"
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="religion/[id]"
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="comparison"
+            options={{ animation: 'slide_from_right' }}
+          />
         </Stack>
       </AppProvider>
     </LanguageProvider>

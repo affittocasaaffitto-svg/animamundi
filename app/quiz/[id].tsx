@@ -7,7 +7,7 @@ import {
   Dimensions,
   ScrollView,
 } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, Redirect } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -325,6 +325,7 @@ export default function QuizQuestionScreen() {
   const questionIndex = Math.max(0, parseInt(id ?? '1', 10) - 1);
   const questionNumber = questionIndex + 1;
   const currentQuestion = quizQuestions[questionIndex];
+  const currentQuestionId = currentQuestion?.id ?? -1;
 
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
@@ -334,6 +335,8 @@ export default function QuizQuestionScreen() {
   const iconScale = useSharedValue(0.92);
 
   useEffect(() => {
+    if (currentQuestionId < 0) return;
+
     setSelectedOption(null);
     setIsNavigating(false);
 
@@ -349,14 +352,14 @@ export default function QuizQuestionScreen() {
       .then((stored) => {
         if (stored) {
           const parsed: QuizAnswer[] = JSON.parse(stored);
-          const existing = parsed.find((a) => a.questionId === currentQuestion.id);
+          const existing = parsed.find((a) => a.questionId === currentQuestionId);
           if (existing) {
             setSelectedOption(existing.optionIndex);
           }
         }
       })
       .catch(() => {});
-  }, [questionIndex, currentQuestion.id, contentOpacity, contentTranslateY, iconScale]);
+  }, [questionIndex, currentQuestionId, contentOpacity, contentTranslateY, iconScale]);
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity: contentOpacity.value,
@@ -369,51 +372,58 @@ export default function QuizQuestionScreen() {
 
   const handleOptionSelect = useCallback(
     async (optionIndex: number) => {
-      if (isNavigating) return;
+      if (isNavigating || !currentQuestion) return;
       setSelectedOption(optionIndex);
 
       try {
         const stored = await AsyncStorage.getItem(QUIZ_PROGRESS_KEY);
         const existingAnswers: QuizAnswer[] = stored ? JSON.parse(stored) : [];
-        const filtered = existingAnswers.filter((a) => a.questionId !== currentQuestion.id);
+        const filtered = existingAnswers.filter((a) => a.questionId !== currentQuestionId);
         const updatedAnswers: QuizAnswer[] = [
           ...filtered,
-          { questionId: currentQuestion.id, optionIndex },
+          { questionId: currentQuestionId, optionIndex },
         ];
         await AsyncStorage.setItem(QUIZ_PROGRESS_KEY, JSON.stringify(updatedAnswers));
 
         setIsNavigating(true);
 
         setTimeout(async () => {
-          if (questionNumber >= TOTAL_QUESTIONS) {
-            setQuizResults(updatedAnswers);
-            try {
-              await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY);
-            } catch {
-              // ignore
+          try {
+            if (questionNumber >= TOTAL_QUESTIONS) {
+              setQuizResults(updatedAnswers);
+              try {
+                await AsyncStorage.removeItem(QUIZ_PROGRESS_KEY);
+              } catch {
+                // ignore
+              }
+              router.push('/quiz/results');
+            } else {
+              router.push(`/quiz/${questionNumber + 1}`);
             }
-            router.push('/quiz/results');
-          } else {
-            router.push(`/quiz/${questionNumber + 1}`);
+          } catch {
+            setIsNavigating(false);
           }
         }, 420);
       } catch {
         setIsNavigating(false);
       }
     },
-    [currentQuestion.id, isNavigating, questionNumber, setQuizResults]
+    [currentQuestionId, currentQuestion, isNavigating, questionNumber, setQuizResults]
   );
 
   function handleBack() {
     if (questionNumber <= 1) {
       router.replace('/quiz');
-    } else {
+    } else if (router.canGoBack()) {
       router.back();
+    } else {
+      router.replace('/quiz');
     }
   }
 
   if (!currentQuestion) {
-    return null;
+    // Invalid question index — redirect back to quiz start
+    return <Redirect href="/quiz" />;
   }
 
   const progress = (questionIndex / TOTAL_QUESTIONS) * 100;

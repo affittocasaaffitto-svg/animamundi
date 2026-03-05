@@ -238,11 +238,18 @@ function QuizPortal({
       ]}
     >
       <TouchableOpacity
-        onPress={() =>
-          quizCompleted && topMatch
-            ? router.push(`/religion/${topMatch}`)
-            : router.push('/quiz')
-        }
+        onPress={() => {
+          try {
+            if (quizCompleted && topMatch) {
+              router.push(`/religion/${topMatch}`);
+            } else {
+              router.push('/quiz');
+            }
+          } catch {
+            // Fallback: use navigate if push fails
+            router.navigate('/quiz');
+          }
+        }}
         onPressIn={onIn}
         onPressOut={onOut}
         activeOpacity={1}

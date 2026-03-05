@@ -152,11 +152,19 @@ export default function QuizStartScreen() {
   });
 
   function handleStart() {
-    router.push('/quiz/1');
+    try {
+      router.push('/quiz/1');
+    } catch {
+      router.navigate('/quiz/1');
+    }
   }
 
   function handleBack() {
-    router.back();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)/home');
+    }
   }
 
   return (
