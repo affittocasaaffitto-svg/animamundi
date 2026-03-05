@@ -16,7 +16,8 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "edgeToEdgeEnabled": true,
+      "package": "com.stefanoditria.animapath"
     },
     "web": {
       "bundler": "metro",
@@ -38,6 +39,13 @@
     "experiments": {
       "typedRoutes": true,
       "baseUrl": ""
+    },
+    "owner": "stefanoditria",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0c7c2a29-27c9-4d02-9143-4f60ea0799ee"
+      }
     }
   }
 }
